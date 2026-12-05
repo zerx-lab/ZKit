@@ -1,5 +1,8 @@
 openapi: 3.1.0
-info: {}
+info:
+  title: API
+  description: API documentation for API
+  version: 1.0.0
 paths:
   /zerx.v1.ApiService/DeleteApi:
     post:
@@ -10,13 +13,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -45,13 +51,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -80,13 +89,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -115,13 +127,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -151,13 +166,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -187,13 +205,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -223,13 +244,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -259,13 +283,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -294,13 +321,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -330,13 +360,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -365,13 +398,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -401,13 +437,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -436,13 +475,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -471,13 +513,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -507,13 +552,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -543,13 +591,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -579,13 +630,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -615,13 +669,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -651,13 +708,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -686,13 +746,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -721,13 +784,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -756,13 +822,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -791,13 +860,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -826,13 +898,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -861,13 +936,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -896,13 +974,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -931,13 +1012,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -966,13 +1050,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1001,13 +1088,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1036,13 +1126,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1071,13 +1164,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1106,13 +1202,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1141,13 +1240,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1176,13 +1278,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1211,13 +1316,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1246,13 +1354,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1281,13 +1392,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1316,13 +1430,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1351,13 +1468,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1386,13 +1506,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1421,13 +1544,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1456,13 +1582,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1491,13 +1620,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1526,13 +1658,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1561,13 +1696,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1596,13 +1734,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1631,13 +1772,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1666,13 +1810,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1701,13 +1848,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1736,13 +1886,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1771,13 +1924,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1807,13 +1963,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1842,13 +2001,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1878,13 +2040,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1913,13 +2078,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1949,13 +2117,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -1984,13 +2155,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2019,13 +2193,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2054,13 +2231,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2089,13 +2269,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2124,13 +2307,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2159,13 +2345,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2194,13 +2383,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2229,13 +2421,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2264,13 +2459,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2299,13 +2497,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2334,13 +2535,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2369,13 +2573,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2404,13 +2611,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2439,13 +2649,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2474,13 +2687,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2509,13 +2725,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2544,13 +2763,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2579,13 +2801,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2614,13 +2839,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2649,13 +2877,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2684,13 +2915,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2719,13 +2953,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2754,13 +2991,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2790,13 +3030,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2825,13 +3068,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2860,13 +3106,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2896,13 +3145,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2931,13 +3183,16 @@ paths:
       parameters:
         - name: Connect-Protocol-Version
           in: header
-          required: true
+          description: Define the version of the Connect protocol
           schema:
             $ref: '#/components/schemas/connect-protocol-version'
+          example: 1
         - name: Connect-Timeout-Ms
           in: header
+          description: Define the timeout, in ms
           schema:
             $ref: '#/components/schemas/connect-timeout-header'
+          example: 1000
       requestBody:
         content:
           application/json:
@@ -2961,13 +3216,15 @@ components:
   schemas:
     connect-protocol-version:
       type: number
-      title: Connect-Protocol-Version
-      enum:
+      examples:
         - 1
+      title: Connect-Protocol-Version
       description: Define the version of the Connect protocol
       const: 1
     connect-timeout-header:
       type: number
+      examples:
+        - 1000
       title: Connect-Timeout-Ms
       description: Define the timeout, in ms
     connect.error:
@@ -3011,20 +3268,15 @@ components:
       properties:
         type:
           type: string
-          description: 'A URL that acts as a globally unique identifier for the type of the serialized message. For example: `type.googleapis.com/google.rpc.ErrorInfo`. This is used to determine the schema of the data in the `value` field and is the discriminator for the `debug` field.'
+          description: 'A URL that acts as a globally unique identifier for the type of the serialized message. For example: `type.googleapis.com/google.rpc.ErrorInfo`.'
         value:
           type: string
-          format: binary
+          format: byte
           description: The Protobuf message, serialized as bytes and base64-encoded. The specific message type is identified by the `type` field.
         debug:
-          oneOf:
-            - type: object
-              title: Any
-              additionalProperties: true
-              description: Detailed error information.
-          discriminator:
-            propertyName: type
+          type: object
           title: Debug
+          additionalProperties: true
           description: Deserialized error detail payload. The 'type' field indicates the schema. This field is for easier debugging and should not be relied upon for application logic.
       additionalProperties: true
       description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message, with an additional debug field for ConnectRPC error details.
@@ -3051,9 +3303,7 @@ components:
       type: object
       properties:
         id:
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
         procedure:
@@ -3109,9 +3359,7 @@ components:
       type: object
       properties:
         removed:
-          type:
-            - integer
-            - string
+          type: string
           title: removed
           format: int64
       title: CleanLogsResponse
@@ -3146,12 +3394,11 @@ components:
       type: object
       properties:
         dictId:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: dict_id
           format: int64
+          description: |
+            uint64.gt = 0
         label:
           type: string
           title: label
@@ -3215,12 +3462,11 @@ components:
       type: object
       properties:
         menuId:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: menu_id
           format: int64
+          description: |
+            uint64.gt = 0
         code:
           type: string
           title: code
@@ -3235,9 +3481,7 @@ components:
       type: object
       properties:
         parentId:
-          type:
-            - integer
-            - string
+          type: string
           title: parent_id
           format: int64
         path:
@@ -3293,12 +3537,11 @@ components:
           title: name
           minLength: 1
         price:
-          type:
-            - integer
-            - string
+          type: string
           title: price
-          minimum: 0
           format: int64
+          description: |
+            int64.gte = 0
         description:
           type: string
           title: description
@@ -3359,12 +3602,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: DeleteApiRequest
       additionalProperties: false
     zerx.v1.DeleteApiResponse:
@@ -3375,12 +3617,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: DeleteCategoryRequest
       additionalProperties: false
     zerx.v1.DeleteCategoryResponse:
@@ -3391,12 +3632,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: DeleteDictItemRequest
       additionalProperties: false
     zerx.v1.DeleteDictItemResponse:
@@ -3407,12 +3647,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: DeleteDictRequest
       additionalProperties: false
     zerx.v1.DeleteDictResponse:
@@ -3423,12 +3662,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: DeleteFileRequest
       additionalProperties: false
     zerx.v1.DeleteFileResponse:
@@ -3439,12 +3677,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: DeleteJobRequest
       additionalProperties: false
     zerx.v1.DeleteJobResponse:
@@ -3455,12 +3692,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: DeleteMenuButtonRequest
       additionalProperties: false
     zerx.v1.DeleteMenuButtonResponse:
@@ -3471,12 +3707,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: DeleteMenuRequest
       additionalProperties: false
     zerx.v1.DeleteMenuResponse:
@@ -3487,12 +3722,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: DeleteParamRequest
       additionalProperties: false
     zerx.v1.DeleteParamResponse:
@@ -3503,12 +3737,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: DeleteProductRequest
       additionalProperties: false
     zerx.v1.DeleteProductResponse:
@@ -3519,12 +3752,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: DeleteRoleRequest
       additionalProperties: false
     zerx.v1.DeleteRoleResponse:
@@ -3535,12 +3767,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: DeleteUserRequest
       additionalProperties: false
     zerx.v1.DeleteUserResponse:
@@ -3551,9 +3782,7 @@ components:
       type: object
       properties:
         id:
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
         type:
@@ -3577,15 +3806,11 @@ components:
       type: object
       properties:
         id:
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
         dictId:
-          type:
-            - integer
-            - string
+          type: string
           title: dict_id
           format: int64
         label:
@@ -3620,12 +3845,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: DisableUserTotpRequest
       additionalProperties: false
     zerx.v1.DisableUserTotpResponse:
@@ -3636,9 +3860,7 @@ components:
       type: object
       properties:
         id:
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
         name:
@@ -3651,18 +3873,14 @@ components:
           type: string
           title: url
         size:
-          type:
-            - integer
-            - string
+          type: string
           title: size
           format: int64
         contentType:
           type: string
           title: content_type
         uploadedBy:
-          type:
-            - integer
-            - string
+          type: string
           title: uploaded_by
           format: int64
         createdAt:
@@ -3697,27 +3915,19 @@ components:
       type: object
       properties:
         totalUsers:
-          type:
-            - integer
-            - string
+          type: string
           title: total_users
           format: int64
         totalRoles:
-          type:
-            - integer
-            - string
+          type: string
           title: total_roles
           format: int64
         activeSessions:
-          type:
-            - integer
-            - string
+          type: string
           title: active_sessions
           format: int64
         todayLogins:
-          type:
-            - integer
-            - string
+          type: string
           title: today_logins
           format: int64
         userGrowth:
@@ -3774,12 +3984,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: GetProductRequest
       additionalProperties: false
     zerx.v1.GetRolePermissionsRequest:
@@ -3797,9 +4006,7 @@ components:
         menuIds:
           type: array
           items:
-            type:
-              - integer
-              - string
+            type: string
             format: int64
           title: menu_ids
         procedures:
@@ -3810,9 +4017,7 @@ components:
         buttonIds:
           type: array
           items:
-            type:
-              - integer
-              - string
+            type: string
             format: int64
           title: button_ids
       title: GetRolePermissionsResponse
@@ -3853,12 +4058,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: GetUserRequest
       additionalProperties: false
     zerx.v1.InstallPluginRequest:
@@ -3867,10 +4071,11 @@ components:
         package:
           type: string
           title: package
-          maxLength: 26214400
-          minLength: 1
           format: byte
-          description: zip archive bytes (<=25MB)
+          description: |
+            zip archive bytes (<=25MB)
+            bytes.max_len = 26214400
+            bytes.min_len = 1
       title: InstallPluginRequest
       additionalProperties: false
     zerx.v1.InstallPluginResponse:
@@ -3892,9 +4097,7 @@ components:
       type: object
       properties:
         id:
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
         name:
@@ -3924,15 +4127,11 @@ components:
       type: object
       properties:
         id:
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
         jobId:
-          type:
-            - integer
-            - string
+          type: string
           title: job_id
           format: int64
         startedAt:
@@ -3948,9 +4147,7 @@ components:
           type: string
           title: error
         durationMs:
-          type:
-            - integer
-            - string
+          type: string
           title: duration_ms
           format: int64
       title: JobExecution
@@ -3997,9 +4194,7 @@ components:
             $ref: '#/components/schemas/zerx.v1.ShopCategory'
           title: categories
         total:
-          type:
-            - integer
-            - string
+          type: string
           title: total
           format: int64
       title: ListCategoriesResponse
@@ -4008,12 +4203,11 @@ components:
       type: object
       properties:
         dictId:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: dict_id
           format: int64
+          description: |
+            uint64.gt = 0
       title: ListDictItemsRequest
       additionalProperties: false
     zerx.v1.ListDictItemsResponse:
@@ -4046,9 +4240,7 @@ components:
             $ref: '#/components/schemas/zerx.v1.Dict'
           title: dicts
         total:
-          type:
-            - integer
-            - string
+          type: string
           title: total
           format: int64
       title: ListDictsResponse
@@ -4085,9 +4277,7 @@ components:
             $ref: '#/components/schemas/zerx.v1.OperationLog'
           title: logs
         total:
-          type:
-            - integer
-            - string
+          type: string
           title: total
           format: int64
       title: ListErrorLogsResponse
@@ -4112,9 +4302,7 @@ components:
             $ref: '#/components/schemas/zerx.v1.File'
           title: files
         total:
-          type:
-            - integer
-            - string
+          type: string
           title: total
           format: int64
       title: ListFilesResponse
@@ -4137,12 +4325,11 @@ components:
       type: object
       properties:
         jobId:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: job_id
           format: int64
+          description: |
+            uint64.gt = 0
         page:
           title: page
           $ref: '#/components/schemas/zerx.v1.PageRequest'
@@ -4157,9 +4344,7 @@ components:
             $ref: '#/components/schemas/zerx.v1.JobExecution'
           title: executions
         total:
-          type:
-            - integer
-            - string
+          type: string
           title: total
           format: int64
       title: ListJobExecutionsResponse
@@ -4181,9 +4366,7 @@ components:
             $ref: '#/components/schemas/zerx.v1.Job'
           title: jobs
         total:
-          type:
-            - integer
-            - string
+          type: string
           title: total
           format: int64
       title: ListJobsResponse
@@ -4218,9 +4401,7 @@ components:
             $ref: '#/components/schemas/zerx.v1.LoginLog'
           title: logs
         total:
-          type:
-            - integer
-            - string
+          type: string
           title: total
           format: int64
       title: ListLoginLogsResponse
@@ -4271,9 +4452,7 @@ components:
             $ref: '#/components/schemas/zerx.v1.OperationLog'
           title: logs
         total:
-          type:
-            - integer
-            - string
+          type: string
           title: total
           format: int64
       title: ListOperationLogsResponse
@@ -4298,9 +4477,7 @@ components:
             $ref: '#/components/schemas/zerx.v1.SysParam'
           title: params
         total:
-          type:
-            - integer
-            - string
+          type: string
           title: total
           format: int64
       title: ListParamsResponse
@@ -4343,9 +4520,7 @@ components:
             $ref: '#/components/schemas/zerx.v1.ShopProduct'
           title: products
         total:
-          type:
-            - integer
-            - string
+          type: string
           title: total
           format: int64
       title: ListProductsResponse
@@ -4382,9 +4557,7 @@ components:
       type: object
       properties:
         userId:
-          type:
-            - integer
-            - string
+          type: string
           title: user_id
           format: int64
       title: ListSessionsRequest
@@ -4420,9 +4593,7 @@ components:
             $ref: '#/components/schemas/zerx.v1.User'
           title: users
         total:
-          type:
-            - integer
-            - string
+          type: string
           title: total
           format: int64
       title: ListUsersResponse
@@ -4438,15 +4609,11 @@ components:
       type: object
       properties:
         id:
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
         userId:
-          type:
-            - integer
-            - string
+          type: string
           title: user_id
           format: int64
         email:
@@ -4535,15 +4702,11 @@ components:
       type: object
       properties:
         id:
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
         parentId:
-          type:
-            - integer
-            - string
+          type: string
           title: parent_id
           format: int64
         path:
@@ -4587,15 +4750,11 @@ components:
       type: object
       properties:
         id:
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
         menuId:
-          type:
-            - integer
-            - string
+          type: string
           title: menu_id
           format: int64
         code:
@@ -4610,15 +4769,11 @@ components:
       type: object
       properties:
         id:
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
         userId:
-          type:
-            - integer
-            - string
+          type: string
           title: user_id
           format: int64
         userEmail:
@@ -4637,9 +4792,7 @@ components:
           type: string
           title: user_agent
         latencyMs:
-          type:
-            - integer
-            - string
+          type: string
           title: latency_ms
           format: int64
         status:
@@ -4682,9 +4835,7 @@ components:
       type: object
       properties:
         total:
-          type:
-            - integer
-            - string
+          type: string
           title: total
           format: int64
       title: PageResponse
@@ -4826,17 +4977,13 @@ components:
       type: object
       properties:
         parentId:
-          type:
-            - integer
-            - string
+          type: string
           title: parent_id
           format: int64
         ids:
           type: array
           items:
-            type:
-              - integer
-              - string
+            type: string
             format: int64
           title: ids
           minItems: 1
@@ -4863,12 +5010,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
         password:
           type: string
           title: password
@@ -4896,9 +5042,7 @@ components:
       type: object
       properties:
         id:
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
         code:
@@ -4926,12 +5070,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
       title: RunJobNowRequest
       additionalProperties: false
     zerx.v1.RunJobNowResponse:
@@ -4945,9 +5088,7 @@ components:
           type: string
           title: id
         userId:
-          type:
-            - integer
-            - string
+          type: string
           title: user_id
           format: int64
         ip:
@@ -4986,9 +5127,7 @@ components:
         menuIds:
           type: array
           items:
-            type:
-              - integer
-              - string
+            type: string
             format: int64
           title: menu_ids
         procedures:
@@ -4999,9 +5138,7 @@ components:
         buttonIds:
           type: array
           items:
-            type:
-              - integer
-              - string
+            type: string
             format: int64
           title: button_ids
       title: SetRolePermissionsRequest
@@ -5029,9 +5166,7 @@ components:
       type: object
       properties:
         id:
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
         name:
@@ -5046,18 +5181,14 @@ components:
       type: object
       properties:
         id:
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
         name:
           type: string
           title: name
         price:
-          type:
-            - integer
-            - string
+          type: string
           title: price
           format: int64
           description: price in cents
@@ -5117,9 +5248,7 @@ components:
       type: object
       properties:
         id:
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
         key:
@@ -5146,9 +5275,7 @@ components:
           type: string
           title: date
         value:
-          type:
-            - integer
-            - string
+          type: string
           title: value
           format: int64
       title: TimePoint
@@ -5181,12 +5308,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
         description:
           type: string
           title: description
@@ -5199,12 +5325,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
         label:
           type: string
           title: label
@@ -5224,12 +5349,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
         name:
           type: string
           title: name
@@ -5245,12 +5369,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
         name:
           type: string
           title: name
@@ -5275,16 +5398,13 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
         parentId:
-          type:
-            - integer
-            - string
+          type: string
           title: parent_id
           format: int64
         path:
@@ -5317,12 +5437,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
         name:
           type: string
           title: name
@@ -5338,23 +5457,21 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
         name:
           type: string
           title: name
           minLength: 1
         price:
-          type:
-            - integer
-            - string
+          type: string
           title: price
-          minimum: 0
           format: int64
+          description: |
+            int64.gte = 0
         description:
           type: string
           title: description
@@ -5378,12 +5495,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
         name:
           type: string
           title: name
@@ -5425,12 +5541,11 @@ components:
       type: object
       properties:
         id:
-          exclusiveMinimum: 0
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
+          description: |
+            uint64.gt = 0
         name:
           type: string
           title: name
@@ -5456,9 +5571,7 @@ components:
       type: object
       properties:
         id:
-          type:
-            - integer
-            - string
+          type: string
           title: id
           format: int64
         email:

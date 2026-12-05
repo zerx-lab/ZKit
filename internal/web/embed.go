@@ -29,6 +29,7 @@ func SPAHandler() http.Handler {
 
 	_, indexErr := fs.Stat(sub, "index.html")
 	built := indexErr == nil
+	files := http.FileServerFS(sub)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !built {
@@ -43,7 +44,7 @@ func SPAHandler() http.Handler {
 
 		if info, statErr := fs.Stat(sub, name); statErr == nil && !info.IsDir() {
 			setCacheHeaders(w, name)
-			http.ServeFileFS(w, r, sub, name)
+			files.ServeHTTP(w, r)
 			return
 		}
 

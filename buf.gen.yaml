@@ -4,16 +4,16 @@ inputs:
   - directory: proto
 plugins:
   # Go message types
-  - local: ["go", "run", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11"]
+  - local: ["go", "run", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12"]
     out: gen/go
     opt: paths=source_relative
   # Go connectRPC handlers/clients
-  - local: ["go", "run", "connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.19.2"]
+  - local: ["go", "run", "connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.21.1"]
     out: gen/go
     opt: paths=source_relative
   # OpenAPI v3 spec for the connectRPC API
-  - local: ["go", "run", "github.com/sudorandom/protoc-gen-connect-openapi@v0.25.6"]
+  - local: ["go", "run", "connectrpc.com/protoc-gen-connect-openapi@v0.30.0"]
     out: gen/openapi
     opt:
-      - features=connectrpc;protovalidate
+      - features=connectrpc
       - path=openapi.yaml
