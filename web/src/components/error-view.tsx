@@ -7,7 +7,7 @@ import { useI18n, type TranslateFn } from "@/lib/i18n";
 // describe maps a thrown error to a status label and user-facing message.
 // Backend internal errors are already redacted by the server interceptor; we
 // still replace them with a generic message so users never see raw text.
-function describe(error: Error, t: TranslateFn): { status: string; message: string } {
+function describe(error: unknown, t: TranslateFn): { status: string; message: string } {
   if (error instanceof ConnectError) {
     switch (error.code) {
       case Code.PermissionDenied:
@@ -19,7 +19,8 @@ function describe(error: Error, t: TranslateFn): { status: string; message: stri
         return { status: String(error.code), message: error.rawMessage };
     }
   }
-  return { status: t("errorPage.title"), message: error.message || t("errorPage.internal") };
+  const message = error instanceof Error && error.message ? error.message : t("errorPage.internal");
+  return { status: t("errorPage.title"), message };
 }
 
 // ErrorView is the router-wide error boundary fallback. Retry resets the

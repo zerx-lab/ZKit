@@ -340,9 +340,7 @@ function UploadDialog({
               ref={folderInputRef}
               type="file"
               className="hidden"
-              // @ts-expect-error non-standard directory upload attributes
               webkitdirectory=""
-              directory=""
               multiple
               onChange={addPicked}
             />

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # --- Stage 1: build the SPA ---
-FROM oven/bun:1.4.0 AS frontend
+FROM oven/bun:1.4.5 AS frontend
 WORKDIR /app
 COPY web/package.json web/bun.lock ./web/
 RUN cd web && bun install --frozen-lockfile
