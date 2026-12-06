@@ -1,5 +1,5 @@
 import { ConnectError } from "@connectrpc/connect";
-import { createConnectQueryKey, useMutation, useQuery } from "@connectrpc/connect-query";
+import { createConnectQueryKey, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
@@ -51,19 +51,37 @@ function errMsg(err: unknown, fallback: string) {
   return err instanceof ConnectError ? err.message : fallback;
 }
 
+const dictListInput = { page: { page: 1, pageSize: 100 }, keyword: "" };
+
 function DictsPage() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  const [selected, setSelected] = useState<Dict | null>(null);
+  const transport = useTransport();
+  const [selectedId, setSelectedId] = useState<bigint | null>(null);
 
-  const { data: dictData, isPending } = useQuery(listDicts, {
-    page: { page: 1, pageSize: 100 },
-    keyword: "",
-  });
+  const { data: dictData, isPending } = useQuery(listDicts, dictListInput);
   const dicts = dictData?.dicts ?? [];
+  const selected = dicts.find((dict) => dict.id === selectedId);
 
   const invalidateDicts = () =>
     qc.invalidateQueries({ queryKey: createConnectQueryKey({ schema: listDicts, cardinality: "finite" }) });
+
+  const onDeleted = async (id: bigint) => {
+    setSelectedId((current) => current === id ? null : current);
+    const queryKey = createConnectQueryKey({ schema: listDicts, input: dictListInput, transport, cardinality: "finite" });
+    await qc.cancelQueries({ queryKey, exact: true });
+    qc.setQueryData(queryKey, (previous) => {
+      if (!previous) return previous;
+      const remaining = previous.dicts.filter((dict) => dict.id !== id);
+      if (remaining.length === previous.dicts.length) return previous;
+      return { ...previous, dicts: remaining, total: previous.total - 1n };
+    });
+    qc.removeQueries({
+      queryKey: createConnectQueryKey({ schema: listDictItems, input: { dictId: id }, transport, cardinality: "finite" }),
+      exact: true,
+    });
+    void invalidateDicts();
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
@@ -103,7 +121,7 @@ function DictsPage() {
                 dicts.map((d) => (
                   <TableRow
                     key={String(d.id)}
-                    onClick={() => setSelected(d)}
+                    onClick={() => setSelectedId(d.id)}
                     className={cn("cursor-pointer", selected?.id === d.id && "bg-accent")}
                   >
                     <TableCell className="font-mono text-xs">
@@ -125,7 +143,7 @@ function DictsPage() {
                           <DictDialog mode="edit" dict={d} onDone={invalidateDicts} />
                         </Can>
                         <Can code="dict:delete">
-                          <DeleteDictDialog dict={d} onDone={invalidateDicts} />
+                          <DeleteDictDialog dict={d} onDone={onDeleted} />
                         </Can>
                       </div>
                     </TableCell>
@@ -286,7 +304,7 @@ function DictDialog({ mode, dict, onDone }: { mode: "create" | "edit"; dict?: Di
   );
 }
 
-function DeleteDictDialog({ dict, onDone }: { dict: Dict; onDone: () => void }) {
+function DeleteDictDialog({ dict, onDone }: { dict: Dict; onDone: (id: bigint) => void }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const mut = useMutation(deleteDict);
@@ -295,7 +313,7 @@ function DeleteDictDialog({ dict, onDone }: { dict: Dict; onDone: () => void }) 
     try {
       await mut.mutateAsync({ id: dict.id });
       toast.success(t("dictPage.deletedToast"));
-      onDone();
+      onDone(dict.id);
       setOpen(false);
     } catch (err) {
       toast.error(errMsg(err, t("register.failed")));
