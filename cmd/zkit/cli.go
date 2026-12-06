@@ -25,7 +25,7 @@ func newRootCmd() *cobra.Command {
 	}
 	root.SetErrPrefix("zkit:")
 	root.SetVersionTemplate("zkit version {{.Version}}\n")
-	root.AddCommand(newNewCmd(), newPluginCmd())
+	root.AddCommand(newNewCmd(), newPluginCmd(), newUpdateCmd())
 	return root
 }
 

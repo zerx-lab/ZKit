@@ -67,7 +67,7 @@ go install github.com/zerx-lab/zkit/cmd/zkit@latest
 zkit new github.com/acme/foo ../foo --agent omp [--brand Foo] [--db foo]
 ```
 
-> 提示:`zkit help` 查看命令列表、`zkit --version` 查看版本、`zkit help new` 查看 `new` 用法。
+已安装的 CLI 可运行 `zkit update` 升级到最新正式版。需要本机安装 Go，并对 CLI 所在目录有写权限。旧版本若没有 `update` 命令，首次升级仍用上面的 `go install`。`zkit help` 查看命令列表、`zkit --version` 查看版本、`zkit help new` 查看 `new` 用法。
 
 - 位置参数:新 module 路径(必填)、目标目录(可选,缺省 `./<module 末段>`)。
 - `--brand` 缺省=module 末段;`--db` 缺省=经 sanitize 的 module 末段;`--from <dir>` 显式指定模板根(跳过缓存)。
