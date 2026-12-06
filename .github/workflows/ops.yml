@@ -1,0 +1,37 @@
+name: Ops
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deployment:
+    name: Native ${{ matrix.arch }} deployment and recovery
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify backup format
+        run: python3 -B -m unittest discover -s ops
+      - name: Run image, recreate app, and drill recovery
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: bash ops/compose-acceptance.sh

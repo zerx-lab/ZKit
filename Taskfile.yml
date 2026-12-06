@@ -1,7 +1,5 @@
 version: "3"
 
-dotenv: [".env"]
-
 vars:
   BIN: 'bin/zkit{{if eq OS "windows"}}.exe{{end}}'
   GOBIN: "{{.ROOT_DIR}}/.bin"
@@ -14,6 +12,7 @@ includes:
   db: { taskfile: ./taskfiles/db.yml, dir: "{{.ROOT_DIR}}" }
   deps: { taskfile: ./taskfiles/deps.yml, dir: "{{.ROOT_DIR}}" }
   docker: { taskfile: ./taskfiles/docker.yml, dir: "{{.ROOT_DIR}}" }
+  ops: { taskfile: ./taskfiles/ops.yml, dir: "{{.ROOT_DIR}}" }
 
 tasks:
   default:
@@ -38,6 +37,12 @@ tasks:
           task build        构建本机单文件程序
           task run          运行已构建的程序
           task build:dist   构建 Linux amd64 发布包
+
+        生产运维
+          task docker:up    启动生产 Compose
+          task ops:backup   冷备数据库和上传卷
+          task ops:verify   校验冷备归档
+          task ops:restore  恢复到新卷
 
         插件
           task new-plugin   创建插件
@@ -65,7 +70,6 @@ tasks:
       - task: gen
       - go mod tidy
       - task: env:ensure
-      - task: db:up
 
   env:ensure:
     internal: true
@@ -76,7 +80,7 @@ tasks:
   dev:backend:
     desc: 启动后端开发服务
     summary: 前台运行，按 Ctrl+C 停止。修改 Go 代码后需重启。
-    deps: [env:ensure, db:up]
+    deps: [env:ensure]
     cmds:
       - task: backend:dev
 

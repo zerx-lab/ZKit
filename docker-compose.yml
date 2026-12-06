@@ -1,106 +1,54 @@
 services:
   app:
+    image: ${ZKIT_APP_IMAGE:-zkit:latest}
     build:
       context: .
       args:
         VERSION: ${VERSION:-dev}
     ports:
-      - "8080:8080"
+      - "${ZKIT_APP_BIND:-0.0.0.0}:${ZKIT_APP_PORT:-8080}:8080"
     restart: on-failure
+    stop_grace_period: 1m
     environment:
       APP_ENV: prod
-      # Default stack uses PostgreSQL. To use MySQL instead: uncomment the mysql
-      # service and the mysqldata volume at the bottom, switch the two lines
-      # below to the mysql values, and point depends_on at mysql:
-      #   DB_DRIVER: mysql
-      #   DB_DSN: zerx:zerx@tcp(mysql:3306)/zerxlab?charset=utf8mb4&parseTime=True&loc=Local
       DB_DRIVER: postgres
-      DB_DSN: host=postgres user=zerx password=zerx dbname=zerxlab port=5432 sslmode=disable
-      # APP_ENV=prod refuses the .env.example placeholder and secrets < 32 bytes:
-      # export JWT_SECRET (e.g. `openssl rand -base64 48`) before `docker compose up`.
+      # pgx reads the standard PG variables. Keep passwords out of DSN syntax.
+      DB_DSN: connect_timeout=5
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-zerx}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set a PostgreSQL password}
+      PGDATABASE: ${POSTGRES_DB:-zerxlab}
+      PGSSLMODE: disable
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET to a random value of at least 32 bytes}
-      # When a reverse proxy (nginx/traefik/cloud LB) fronts the app, list its
-      # CIDRs so X-Forwarded-For is honored for rate limiting / login lockout /
-      # audit IPs. Leave unset when clients hit :8080 directly.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      AUTH_DISABLE_PUBLIC_BOOTSTRAP: ${AUTH_DISABLE_PUBLIC_BOOTSTRAP:-true}
+      STORAGE_DRIVER: local
+      STORAGE_LOCAL_DIR: /home/nonroot/data/uploads
     depends_on:
       postgres:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "/server", "healthcheck"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+    volumes:
+      - uploads:/home/nonroot/data/uploads
 
   postgres:
-    image: postgres:17-alpine
+    image: ${ZKIT_POSTGRES_IMAGE:-postgres:17-alpine}
     restart: unless-stopped
+    stop_grace_period: 1m
     environment:
-      POSTGRES_USER: zerx
-      POSTGRES_PASSWORD: zerx
-      POSTGRES_DB: zerxlab
-    ports:
-      - "5432:5432"
+      POSTGRES_USER: ${POSTGRES_USER:-zerx}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a PostgreSQL password}
+      POSTGRES_DB: ${POSTGRES_DB:-zerxlab}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U zerx -d zerxlab"]
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 3s
       retries: 10
 
-  # Optional MySQL — disabled by default. To enable: uncomment this service and
-  # the mysqldata volume below, set the app's DB_DRIVER/DB_DSN to the mysql
-  # values shown above, and change the app's depends_on to wait for mysql
-  # (mysql: { condition: service_healthy }).
-  # mysql:
-  #   image: mysql:8.4
-  #   restart: unless-stopped
-  #   environment:
-  #     MYSQL_ROOT_PASSWORD: rootpw
-  #     MYSQL_DATABASE: zerxlab
-  #     MYSQL_USER: zerx
-  #     MYSQL_PASSWORD: zerx
-  #   ports:
-  #     - "3306:3306"
-  #   volumes:
-  #     - mysqldata:/var/lib/mysql
-  #   healthcheck:
-  #     test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uzerx", "-pzerx"]
-  #     interval: 5s
-  #     timeout: 3s
-  #     retries: 10
-
-  # Optional MinIO (S3-compatible object storage) — disabled by default. To
-  # enable: uncomment this service and the miniodata volume below, then set the
-  # app environment to STORAGE_DRIVER=s3 with STORAGE_S3_ENDPOINT=minio:9000,
-  # STORAGE_S3_ACCESS_KEY/SECRET_KEY=minioadmin, STORAGE_S3_BUCKET=zerxlab,
-  # STORAGE_S3_SECURE=false (create the bucket first via the console at :9001).
-  # minio:
-  #   image: minio/minio:latest
-  #   restart: unless-stopped
-  #   command: server /data --console-address ":9001"
-  #   environment:
-  #     MINIO_ROOT_USER: minioadmin
-  #     MINIO_ROOT_PASSWORD: minioadmin
-  #   ports:
-  #     - "9000:9000"
-  #     - "9001:9001"
-  #   volumes:
-  #     - miniodata:/data
-  #   healthcheck:
-  #     test: ["CMD", "mc", "ready", "local"]
-  #     interval: 5s
-  #     timeout: 3s
-  #     retries: 10
-
 volumes:
-  # Named explicitly (project-prefixed) so they don't collide with generic
-  # "pgdata"/"mysqldata" volumes from other compose projects.
   pgdata:
-    name: zkit_pgdata
-  # mysqldata:
-  #   name: zkit_mysqldata
-  # miniodata:
-  #   name: zkit_miniodata
+    # Retain the database volume name used by earlier releases.
+    name: ${ZKIT_PGDATA_VOLUME:-zkit_pgdata}
+  uploads:
+    name: ${ZKIT_UPLOADS_VOLUME:-zkit_uploads}

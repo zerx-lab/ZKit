@@ -1,38 +1,36 @@
 version: "3"
 
 vars:
-  # Injected into the binary via -ldflags -X main.version; falls back to "dev"
-  # outside a git checkout so `zkit version` / startup logs stay meaningful.
+  # Injected into the binary via -ldflags -X main.version.
   VERSION:
     sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+
+env:
+  ZKIT_COMPOSE_ENV: '{{.PROD_ENV_FILE | default ".env.production"}}'
+  ZKIT_BUILD_VERSION: "{{.VERSION}}"
 
 tasks:
   build:
     desc: 构建 Docker 镜像
     cmds:
-      - docker build --build-arg VERSION={{.VERSION}} -t zkit:{{.TAG | default "latest"}} .
+      - docker buildx build --load --build-arg VERSION="$ZKIT_BUILD_VERSION" -t zkit:{{.TAG | default "latest"}} .
 
   run:
-    desc: 运行生产镜像
-    summary: |
-      生产环境需要至少 32 字节的 JWT_SECRET。
-      JWT_SECRET=$(openssl rand -base64 48) task docker:run
+    desc: 临时运行应用镜像
+    summary: 临时运行使用 SQLite 和容器内上传目录。生产部署使用 task docker:up。
     preconditions:
       - sh: '[ -n "$JWT_SECRET" ] && [ "$JWT_SECRET" != "dev-insecure-change-me" ]'
-        msg: 'Set a real JWT_SECRET, e.g. JWT_SECRET=$(openssl rand -base64 48) task docker:run'
+        msg: 'Set a real JWT_SECRET, e.g. JWT_SECRET=$(openssl rand -hex 32) task docker:run'
     cmds:
-      - docker run --rm -p 8080:8080 -e APP_ENV=prod -e JWT_SECRET="$JWT_SECRET" zkit:{{.TAG | default "latest"}}
+      - docker run --rm -p 8080:8080 -e APP_ENV=prod -e JWT_SECRET zkit:{{.TAG | default "latest"}}
 
   up:
-    desc: 启动应用和 PostgreSQL
-    summary: 通过 Docker Compose 启动应用和 PostgreSQL。请先设置生产用 JWT_SECRET。
-    preconditions:
-      - sh: '[ -n "$JWT_SECRET" ] && [ "$JWT_SECRET" != "dev-insecure-change-me" ]'
-        msg: 'Set a real JWT_SECRET, e.g. JWT_SECRET=$(openssl rand -base64 48) task docker:up'
+    desc: 启动生产应用和 PostgreSQL
+    summary: 使用 .env.production 配置生产 Compose。可用 PROD_ENV_FILE=路径 选择另一配置。
     cmds:
-      - VERSION={{.VERSION}} docker compose up -d --build
+      - VERSION="$ZKIT_BUILD_VERSION" docker compose --env-file "$ZKIT_COMPOSE_ENV" -f docker-compose.yml up -d --build --wait
 
   down:
-    desc: 停止 Docker Compose 服务
+    desc: 停止生产 Compose 服务并保留数据卷
     cmds:
-      - docker compose down
+      - docker compose --env-file "$ZKIT_COMPOSE_ENV" -f docker-compose.yml down

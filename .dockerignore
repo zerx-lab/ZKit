@@ -6,6 +6,8 @@ tmp
 *.db-shm
 *.db-wal
 .env
+.env.production*
+data
 bin
 .deps-snapshot
 internal/web/dist

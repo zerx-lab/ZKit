@@ -19,6 +19,9 @@ internal/web/dist/*
 *.exe
 # Environment
 .env
+/.env.production
+/.env.production.*
+!/.env.production.example
 
 # Runtime / temp
 /tmp/

@@ -1,0 +1,20 @@
+version: "3"
+
+tasks:
+  backup:
+    desc: 冷备生产 PostgreSQL 和本地上传卷
+    summary: 停服后执行 task ops:backup -- --project <Compose 项目名> <新备份目录>
+    cmds:
+      - python3 ops/backup.py backup {{.CLI_ARGS}}
+
+  verify:
+    desc: 校验备份清单及两个归档
+    summary: task ops:verify -- <备份目录>
+    cmds:
+      - python3 ops/backup.py verify {{.CLI_ARGS}}
+
+  restore:
+    desc: 将生产冷备恢复到两只新卷
+    summary: task ops:restore -- --target <新 Compose 项目名> <备份目录>
+    cmds:
+      - python3 ops/backup.py restore {{.CLI_ARGS}}
