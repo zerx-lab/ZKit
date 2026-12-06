@@ -36,13 +36,13 @@ export function ErrorView({ error, reset }: ErrorComponentProps) {
   };
 
   return (
-    <div className="flex min-h-[60svh] flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
-      <p className="text-6xl font-semibold tracking-tight text-muted-foreground/60">{status}</p>
-      <div className="space-y-1">
+    <div className="flex min-h-[60svh] min-w-0 flex-1 flex-col items-center justify-center gap-4 px-4 py-6 text-center sm:px-6">
+      <p className="max-w-full text-4xl font-semibold tracking-tight text-muted-foreground wrap-anywhere sm:text-6xl">{status}</p>
+      <div className="min-w-0 space-y-1 wrap-anywhere">
         <h1 className="text-lg font-medium text-foreground">{t("errorPage.title")}</h1>
-        <p className="max-w-md text-sm text-muted-foreground break-words">{message}</p>
+        <p className="max-w-md text-sm text-muted-foreground">{message}</p>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
         <Button variant="outline" onClick={retry}>
           {t("errorPage.retry")}
         </Button>

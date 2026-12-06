@@ -97,17 +97,17 @@ function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-svh items-center justify-center bg-background p-4">
-      <div className="absolute right-4 top-4 flex items-center gap-1">
+    <div className="flex min-h-svh flex-col items-center gap-4 bg-background p-4">
+      <div className="flex items-center gap-1 self-end">
         <ThemeToggle />
         <LanguageSwitcher />
       </div>
 
-      <Card className="w-full max-w-sm">
+      <Card className="my-auto w-full max-w-sm">
         <CardHeader>
           <div className="mb-1 flex items-center gap-2.5">
             <BrandLogo />
-            <span className="text-lg font-semibold">{t("app.name")}</span>
+            <span className="min-w-0 text-lg font-semibold wrap-anywhere">{t("app.name")}</span>
           </div>
           <CardTitle className="text-xl">{t("login.title")}</CardTitle>
           <CardDescription>{t("login.subtitle")}</CardDescription>
@@ -123,6 +123,7 @@ function LoginPage() {
                   id="totp"
                   autoFocus
                   autoComplete="one-time-code"
+                  inputMode="numeric"
                   placeholder={t("login.totpPlaceholder")}
                   value={totpCode}
                   onChange={(e) => setTotpCode(e.target.value)}
@@ -183,11 +184,11 @@ function LoginPage() {
                   const error = firstErrorMessage(field.state.meta.errors);
                   return (
                     <div className="flex flex-col gap-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                         <Label htmlFor={field.name}>{t("common.password")}</Label>
                         <Link
                           to="/forgot-password"
-                          className="text-xs text-muted-foreground hover:text-primary hover:underline"
+                          className="text-sm text-primary underline-offset-4 hover:underline"
                         >
                           {t("login.forgotPassword")}
                         </Link>
@@ -209,21 +210,25 @@ function LoginPage() {
               {showCaptcha && (
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="captcha">{t("login.captchaLabel")}</Label>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Input
                       id="captcha"
+                      className="flex-1 basis-28"
                       autoComplete="off"
                       placeholder={t("login.captchaPlaceholder")}
                       value={captchaCode}
                       onChange={(e) => setCaptchaCode(e.target.value)}
                     />
                     {captchaImage ? (
-                      <img
-                        src={captchaImage}
-                        alt="captcha"
-                        className="h-9 cursor-pointer rounded border"
+                      <Button
+                        type="button"
+                        variant="outline"
+                        aria-label={t("login.captchaRefresh")}
+                        className="px-0"
                         onClick={() => void captchaQuery.refetch()}
-                      />
+                      >
+                        <img src={captchaImage} alt="" className="h-full rounded-sm object-contain" />
+                      </Button>
                     ) : null}
                     <Button
                       type="button"

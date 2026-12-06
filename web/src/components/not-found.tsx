@@ -10,9 +10,9 @@ export function NotFound() {
   const { t } = useI18n();
 
   return (
-    <div className="flex min-h-[60svh] flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
-      <p className="text-6xl font-semibold tracking-tight text-muted-foreground/60">404</p>
-      <div className="space-y-1">
+    <div className="flex min-h-[60svh] min-w-0 flex-1 flex-col items-center justify-center gap-4 px-4 py-6 text-center sm:px-6">
+      <p className="text-4xl font-semibold tracking-tight text-muted-foreground sm:text-6xl">404</p>
+      <div className="min-w-0 space-y-1 wrap-anywhere">
         <h1 className="text-lg font-medium text-foreground">{t("notFound.title")}</h1>
         <p className="text-sm text-muted-foreground">{t("notFound.description")}</p>
       </div>

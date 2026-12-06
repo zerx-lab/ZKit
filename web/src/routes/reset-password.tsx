@@ -56,17 +56,17 @@ function ResetPasswordPage() {
   });
 
   return (
-    <div className="relative flex min-h-svh items-center justify-center bg-background p-4">
-      <div className="absolute right-4 top-4 flex items-center gap-1">
+    <div className="flex min-h-svh flex-col items-center gap-4 bg-background p-4">
+      <div className="flex items-center gap-1 self-end">
         <ThemeToggle />
         <LanguageSwitcher />
       </div>
 
-      <Card className="w-full max-w-sm">
+      <Card className="my-auto w-full max-w-sm">
         <CardHeader>
           <div className="mb-1 flex items-center gap-2.5">
             <BrandLogo />
-            <span className="text-lg font-semibold">{t("app.name")}</span>
+            <span className="min-w-0 text-lg font-semibold wrap-anywhere">{t("app.name")}</span>
           </div>
           <CardTitle className="text-xl">{t("passwordReset.resetTitle")}</CardTitle>
           <CardDescription>{t("passwordReset.resetSubtitle")}</CardDescription>
