@@ -21,6 +21,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -166,26 +167,10 @@ function ErrorLogsPage() {
             onChange={(e) => { setMethodFilter(e.target.value); setPage(1); }}
             className="w-32 max-w-full"
           />
-          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-            <Label htmlFor="log-start-date" className="text-sm text-muted-foreground">{t("logPage.filterStartDate")}</Label>
-            <Input
-              id="log-start-date"
-              type="date"
-              value={startDate}
-              onChange={(e) => { setStartDate(e.target.value); setPage(1); }}
-              className="w-36 max-w-full"
-            />
-          </div>
-          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-            <Label htmlFor="log-end-date" className="text-sm text-muted-foreground">{t("logPage.filterEndDate")}</Label>
-            <Input
-              id="log-end-date"
-              type="date"
-              value={endDate}
-              onChange={(e) => { setEndDate(e.target.value); setPage(1); }}
-              className="w-36 max-w-full"
-            />
-          </div>
+          <DateRangePicker
+            value={[startDate, endDate]}
+            onChange={([start, end]) => { setStartDate(start); setEndDate(end); setPage(1); }}
+          />
           <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2 empty:hidden">
             <Can code="error-log:export">
               <Button variant="outline" onClick={() => void handleExport()}>
