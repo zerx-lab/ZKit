@@ -1,0 +1,49 @@
+name: Database acceptance
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  shared-policies-and-jobs:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: zkit_test
+          POSTGRES_PASSWORD: ci_password
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      ZKIT_TEST_POSTGRES_DSN: postgresql://postgres:ci_password@localhost:5432/zkit_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 -v ./internal/server -run '^TestPostgresRolePolicyReplication$'
+      - run: go test -count=1 -v ./internal/jobs -run '^TestPostgresCronOccurrenceAcrossReplicas$'
+
+  mysql-catalog-and-logs:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: zkit_test
+          MYSQL_USER: runner
+          MYSQL_PASSWORD: ci_password
+          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+        ports: ["3306:3306"]
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=3s --health-timeout=3s --health-retries=30
+    env:
+      ZKIT_TEST_MYSQL_DSN: runner:ci_password@tcp(127.0.0.1:3306)/zkit_test?parseTime=true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 -v ./internal/service -run '^TestCatalogAndAuditQueries$/mysql'
+      - run: go test -count=1 -v ./internal/service -run '^TestUpdateProfileRenewsExpiredS3AvatarFromObjectKey$'
