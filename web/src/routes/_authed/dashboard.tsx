@@ -1,23 +1,13 @@
+import { Code } from "@connectrpc/connect";
 import { useQuery } from "@connectrpc/connect-query";
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  ActivityIcon,
-  CalendarDaysIcon,
-  CheckCircle2Icon,
-  HashIcon,
-  RefreshCwIcon,
-  ShieldCheckIcon,
-  TriangleAlertIcon,
-  UserRoundIcon,
-  UsersIcon,
-} from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import { CalendarDaysIcon, ChevronRightIcon, RefreshCwIcon } from "lucide-react";
+import { useMemo, type ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Bar,
-  BarChart,
   CartesianGrid,
   CHART_COLORS,
   ChartContainer,
@@ -28,12 +18,11 @@ import {
   YAxis,
 } from "@/components/ui/chart";
 import { Skeleton } from "@/components/ui/skeleton";
+import { TableHead } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { me } from "@/gen/zerx/v1/auth-AuthService_connectquery";
 import { getDashboardStats } from "@/gen/zerx/v1/dashboard-DashboardService_connectquery";
-import type {
-  GetDashboardStatsResponse,
-  TimePoint,
-} from "@/gen/zerx/v1/dashboard_pb";
+import type { GetDashboardStatsResponse, TimePoint } from "@/gen/zerx/v1/dashboard_pb";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -41,324 +30,452 @@ export const Route = createFileRoute("/_authed/dashboard")({
   component: DashboardPage,
 });
 
-type SeriesKey = "userGrowth" | "loginSuccess" | "loginFailure" | "operations";
+const panelClass = "min-w-0 rounded-sm border border-border bg-card";
+const tabClass = "relative h-full flex-none rounded-none border-0 px-3 text-muted-foreground hover:text-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground focus-visible:z-10 focus-visible:-outline-offset-1 aria-selected:after:absolute aria-selected:after:inset-x-2 aria-selected:after:bottom-0 aria-selected:after:border-b-2 aria-selected:after:border-current";
+const tabContentClass = "min-w-0 flex-none focus-visible:-outline-offset-1";
+const chartHeight = 232;
 
-type SeriesPoint = Record<SeriesKey, number> & { date: string };
+const dashboardTabs = [
+  ["overview", "dashboard.overviewTab"],
+  ["access", "dashboard.accessTab"],
+  ["operations", "dashboard.operationsTab"],
+] as const;
 
-function mergeTimeSeries(stats: GetDashboardStatsResponse): SeriesPoint[] {
-  const values = new Map<string, SeriesPoint>();
-  const merge = (points: TimePoint[], key: SeriesKey) => {
-    for (const point of points) {
-      const current = values.get(point.date) ?? {
-        date: point.date,
-        userGrowth: 0,
-        loginSuccess: 0,
-        loginFailure: 0,
-        operations: 0,
-      };
-      current[key] = Number(point.value);
-      values.set(point.date, current);
+type SeriesKey = "newUsers" | "loginSuccess" | "loginFailure" | "operations";
+type ChartRow = Partial<Record<SeriesKey, bigint>> & { date: string };
+type ChartSeries = {
+  key: SeriesKey;
+  label: string;
+  points?: TimePoint[];
+  color: string;
+  line?: boolean;
+};
+type StatsViewProps = {
+  stats?: GetDashboardStatsResponse;
+  pending: boolean;
+  number: Intl.NumberFormat;
+};
+
+function sumPoints(points: TimePoint[] | undefined): bigint | undefined {
+  if (!points?.length) return undefined;
+  return points.reduce((sum, point) => sum + point.value, 0n);
+}
+
+function chartRows(series: ChartSeries[]): ChartRow[] {
+  const rows = new Map<string, ChartRow>();
+  for (const { key, points } of series) {
+    for (const { date, value } of points ?? []) {
+      let row = rows.get(date);
+      if (!row) {
+        row = { date };
+        rows.set(date, row);
+      }
+      row[key] = value;
     }
-  };
-
-  merge(stats.userGrowth, "userGrowth");
-  merge(stats.loginSuccess, "loginSuccess");
-  merge(stats.loginFailure, "loginFailure");
-  merge(stats.operationCount, "operations");
-  return [...values.values()].sort((left, right) => left.date.localeCompare(right.date));
+  }
+  return [...rows.values()].sort((left, right) => left.date.localeCompare(right.date));
 }
 
-function sumPoints(points: TimePoint[]): number {
-  return points.reduce((sum, point) => sum + Number(point.value), 0);
-}
-
-function Metric({
-  icon: Icon,
-  label,
-  value,
-  caption,
-  positive = false,
-}: {
-  icon: ComponentType<{ className?: string }>;
-  label: string;
-  value: ReactNode;
-  caption: string;
-  positive?: boolean;
+function Count({ value, pending, number }: {
+  value: bigint | undefined;
+  pending: boolean;
+  number: Intl.NumberFormat;
 }) {
-  return (
-    <div className="min-w-0 border-b border-border p-5 last:border-b-0 sm:[&:nth-child(odd)]:border-r lg:border-b-0 lg:border-r lg:last:border-r-0">
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Icon className="size-4" />
-        <span>{label}</span>
-      </div>
-      <div className="mt-3 flex items-baseline gap-3">
-        <div className="text-2xl font-semibold tracking-tight tabular-nums">{value}</div>
-      </div>
-      <p className={cn("mt-2 text-xs text-muted-foreground", positive && "text-chart-2")}>
-        {caption}
-      </p>
-    </div>
-  );
+  if (pending) {
+    return <Skeleton aria-hidden="true" className="h-[1em] w-10 motion-reduce:animate-none" />;
+  }
+  return value === undefined ? "—" : number.format(value);
 }
 
-function SummaryRow({
-  icon: Icon,
-  label,
-  detail,
-  value,
-  tone = "default",
-}: {
-  icon: ComponentType<{ className?: string }>;
-  label: string;
-  detail: string;
-  value: ReactNode;
-  tone?: "default" | "success" | "warning";
-}) {
-  return (
-    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-border py-3.5 last:border-b-0">
-      <span className="flex size-8 items-center justify-center rounded-md bg-muted text-muted-foreground">
-        <Icon className="size-4" />
-      </span>
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium">{label}</p>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">{detail}</p>
-      </div>
-      <span
-        className={cn(
-          "text-sm font-semibold tabular-nums",
-          tone === "success" && "text-chart-2",
-          tone === "warning" && "text-destructive",
-        )}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
-
-function PanelHeader({
-  title,
-  description,
-  action,
-}: {
+function Panel({ title, description, children }: {
   title: string;
   description: string;
-  action?: ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-14 items-center gap-4 border-b border-border px-5 py-3">
-      <div className="min-w-0">
-        <h2 className="truncate text-sm font-semibold">{title}</h2>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">{description}</p>
+    <section className={panelClass}>
+      <header className="border-b border-border px-4 py-3">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function AccountPanel() {
+  const { t } = useI18n();
+  const { data, error, isPending } = useQuery(me);
+  const user = data?.user;
+
+  return (
+    <Panel title={t("dashboard.currentUser")} description={t("dashboard.accountSummaryDesc")}>
+      <div className="p-4" aria-busy={isPending}>
+        {isPending ? (
+          <Skeleton aria-hidden="true" className="h-28 w-full motion-reduce:animate-none" />
+        ) : user ? (
+          <>
+            <div className="flex items-center gap-3">
+              <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-sm bg-muted text-sm font-semibold">
+                {(user.name || user.email || "?").charAt(0).toUpperCase()}
+              </span>
+              <div className="min-w-0 wrap-anywhere">
+                <p className="text-sm font-semibold">{user.name || user.email}</p>
+                {user.name && user.email && <p className="text-xs text-muted-foreground">{user.email}</p>}
+              </div>
+            </div>
+            <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-border pt-3 text-xs">
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">{t("dashboard.accountId")}</dt>
+                <dd className="mt-1 font-medium wrap-anywhere tabular-nums">{String(user.id)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{t("common.status")}</dt>
+                <dd className="mt-1 font-medium">{user.status ? t("common.enabled") : t("common.disabled")}</dd>
+              </div>
+              <div className="col-span-2 min-w-0">
+                <dt className="text-muted-foreground">{t("common.roles")}</dt>
+                <dd className="mt-1 flex flex-wrap gap-1.5">
+                  {user.roles.length > 0 ? user.roles.map((role) => {
+                    const key = `roles.${role}`;
+                    const label = t(key);
+                    return (
+                      <Badge key={role} variant="outline" className="h-auto min-w-0 rounded-sm px-1.5 py-0 whitespace-normal wrap-anywhere">
+                        {label === key ? role : label}
+                      </Badge>
+                    );
+                  }) : <span className="text-muted-foreground">—</span>}
+                </dd>
+              </div>
+            </dl>
+          </>
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">
+            {error ? t("dashboard.accountUnavailable") : t("common.noData")}
+          </p>
+        )}
       </div>
-      {action ? <div className="ml-auto shrink-0">{action}</div> : null}
+    </Panel>
+  );
+}
+
+function Overview({ stats, pending, number, unavailable }: StatsViewProps & { unavailable: boolean }) {
+  const { t } = useI18n();
+  const recentUsers = sumPoints(stats?.userGrowth);
+  const todaySuccess = stats?.loginSuccess.at(-1);
+  const todayFailure = stats?.loginFailure.at(-1);
+  const metrics = [
+    {
+      label: t("dashboard.totalUsers"),
+      value: stats?.totalUsers,
+      caption: recentUsers === undefined ? undefined : t("dashboard.recentUsers", { count: number.format(recentUsers) }),
+    },
+    { label: t("dashboard.totalRoles"), value: stats?.totalRoles, caption: t("dashboard.roleCaption") },
+    { label: t("dashboard.activeSessions"), value: stats?.activeSessions, caption: t("dashboard.sessionCaption") },
+    {
+      label: t("dashboard.todayLogins"),
+      value: stats?.todayLogins,
+      caption: todaySuccess && todayFailure && todaySuccess.date === todayFailure.date
+        ? t("dashboard.todayLoginSummary", {
+          success: number.format(todaySuccess.value),
+          failure: number.format(todayFailure.value),
+        })
+        : undefined,
+    },
+  ];
+  const totals = [
+    { label: t("dashboard.loginSuccess"), value: sumPoints(stats?.loginSuccess) },
+    { label: t("dashboard.loginFailure"), value: sumPoints(stats?.loginFailure) },
+    { label: t("dashboard.operations"), value: sumPoints(stats?.operationCount) },
+  ];
+
+  return (
+    <div className="grid gap-3">
+      <section aria-busy={pending}>
+        <h2 className="sr-only">{t("dashboard.currentSnapshot")}</h2>
+        <dl className={cn(panelClass, "grid gap-px overflow-hidden bg-border @min-[28rem]/dashboard:grid-cols-2 @min-[55rem]/dashboard:grid-cols-4")}>
+          {metrics.map(({ label, value, caption }) => (
+            <div key={label} className="min-w-0 bg-card px-4 py-3">
+              <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+              <dd className="mt-1.5 text-2xl leading-none font-semibold tracking-tight wrap-anywhere tabular-nums">
+                <Count value={value} pending={pending} number={number} />
+              </dd>
+              <dd className="mt-2 min-h-4 text-xs text-muted-foreground">
+                {caption ?? (pending && <Skeleton aria-hidden="true" className="h-3 w-20 motion-reduce:animate-none" />)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      <div className={cn("grid items-start gap-3", !unavailable && "@min-[44rem]/dashboard:grid-cols-2")}>
+        {!unavailable && (
+          <Panel title={t("dashboard.activitySummary")} description={t("dashboard.period14")}>
+            <dl aria-busy={pending} className="divide-y divide-border px-4">
+              {totals.map(({ label, value }) => (
+                <div key={label} className="flex min-h-10 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
+                  <dt className="text-sm">{label}</dt>
+                  <dd className="ml-auto text-right text-sm font-semibold tabular-nums">
+                    <Count value={value} pending={pending} number={number} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </Panel>
+        )}
+        <AccountPanel />
+      </div>
+    </div>
+  );
+}
+
+function ChartPanel({ title, description, series, pending, number }: {
+  title: string;
+  description: string;
+  series: ChartSeries[];
+  pending: boolean;
+  number: Intl.NumberFormat;
+}) {
+  const { locale, t } = useI18n();
+  const rows = chartRows(series);
+  const shortDate = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" });
+  const fullDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+  const hasData = rows.length > 0;
+
+  return (
+    <figure className={panelClass} aria-busy={pending}>
+      <figcaption className="border-b border-border px-4 py-3">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+      </figcaption>
+      <div className="p-3">
+        <div className="rounded-sm border border-border bg-muted/45 p-3">
+          <dl className="mb-2 flex flex-wrap gap-x-5 gap-y-1">
+            {series.map(({ key, label, color, points, line }) => (
+              <div key={key} className="flex items-center gap-1.5 text-xs">
+                <dt className="flex items-center gap-1.5 text-muted-foreground">
+                  <span
+                    aria-hidden="true"
+                    className={line ? "w-3 border-t-2" : "size-2 rounded-[2px]"}
+                    style={line ? { borderColor: color } : { backgroundColor: color }}
+                  />
+                  {label}
+                </dt>
+                <dd className="font-semibold tabular-nums">
+                  <Count value={sumPoints(points)} pending={pending} number={number} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {pending ? (
+            <Skeleton aria-hidden="true" className="w-full motion-reduce:animate-none" style={{ height: chartHeight }} />
+          ) : !hasData ? (
+            <p className="grid place-items-center text-sm text-muted-foreground" style={{ minHeight: chartHeight }}>
+              {t("common.noData")}
+            </p>
+          ) : (
+            <ChartContainer
+              height={chartHeight}
+              className="[&_svg[tabindex]:focus-visible]:-outline-offset-1"
+            >
+              <ComposedChart
+                data={rows}
+                title={title}
+                desc={description}
+                accessibilityLayer
+                margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+              >
+                <CartesianGrid vertical={false} strokeDasharray="2 4" className="stroke-border" />
+                <XAxis
+                  dataKey="date"
+                  tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                  tickLine={false}
+                  axisLine={false}
+                  minTickGap={20}
+                  tickFormatter={(date: string) => shortDate.format(new Date(date))}
+                />
+                <YAxis
+                  width="auto"
+                  tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                  tickLine={false}
+                  axisLine={false}
+                  allowDecimals={false}
+                  tickFormatter={(value: number) => number.format(value)}
+                />
+                <ChartTooltipContent
+                  cursor={{ fill: "var(--accent)", fillOpacity: 0.55, stroke: "var(--border)" }}
+                  labelFormatter={(date) => typeof date === "string" ? fullDate.format(new Date(date)) : date}
+                  formatter={(value) => typeof value === "number" ? number.format(value) : value}
+                />
+                {series.map(({ key, label, color, line }) => {
+                  const dataKey = (row: ChartRow) => {
+                    const value = row[key];
+                    return value === undefined ? null : Number(value);
+                  };
+                  return line ? (
+                    <Line
+                      key={key}
+                      dataKey={dataKey}
+                      name={label}
+                      stroke={color}
+                      strokeWidth={2}
+                      dot={{ r: 2 }}
+                      activeDot={{ r: 4 }}
+                      isAnimationActive={false}
+                    />
+                  ) : (
+                    <Bar
+                      key={key}
+                      dataKey={dataKey}
+                      name={label}
+                      stackId="counts"
+                      fill={color}
+                      maxBarSize={28}
+                      isAnimationActive={false}
+                    />
+                  );
+                })}
+              </ComposedChart>
+            </ChartContainer>
+          )}
+        </div>
+      </div>
+      {hasData && (
+        <details className="group border-t border-border">
+          <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1.5 px-4 py-2 text-xs font-medium hover:bg-muted focus-visible:-outline-offset-1 [&::-webkit-details-marker]:hidden">
+            <ChevronRightIcon aria-hidden="true" className="size-3.5 group-open:rotate-90" />
+            {t("dashboard.dailyValues")}
+          </summary>
+          <table className="w-full table-fixed border-t border-border text-xs">
+            <caption className="sr-only">{title}</caption>
+            <thead>
+              <tr>
+                <TableHead>{t("dashboard.date")}</TableHead>
+                {series.map(({ key, label }) => (
+                  <TableHead key={key} className="text-end whitespace-normal wrap-anywhere">{label}</TableHead>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {rows.map((row) => (
+                <tr key={row.date}>
+                  <th scope="row" className="px-3 py-2 text-left font-normal">
+                    <time dateTime={row.date}>{fullDate.format(new Date(row.date))}</time>
+                  </th>
+                  {series.map(({ key }) => (
+                    <td key={key} className="px-3 py-2 text-right wrap-anywhere tabular-nums">
+                      <Count value={row[key]} pending={false} number={number} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
+    </figure>
+  );
+}
+
+function AccessAnalytics({ stats, pending, number }: StatsViewProps) {
+  const { t } = useI18n();
+
+  return (
+    <div className="grid items-start gap-3 @min-[57rem]/dashboard:grid-cols-2">
+      <ChartPanel
+        title={t("dashboard.loginTrend")}
+        description={t("dashboard.loginTrendDesc")}
+        series={[
+          { key: "loginSuccess", label: t("dashboard.loginSuccess"), points: stats?.loginSuccess, color: CHART_COLORS.success },
+          { key: "loginFailure", label: t("dashboard.loginFailure"), points: stats?.loginFailure, color: "var(--destructive)" },
+        ]}
+        pending={pending}
+        number={number}
+      />
+      <ChartPanel
+        title={t("dashboard.userGrowthTrend")}
+        description={t("dashboard.userGrowthTrendDesc")}
+        series={[{ key: "newUsers", label: t("dashboard.newUsers"), points: stats?.userGrowth, color: CHART_COLORS.primary, line: true }]}
+        pending={pending}
+        number={number}
+      />
     </div>
   );
 }
 
 function DashboardPage() {
   const { locale, t } = useI18n();
-  const { data: meData, isPending: mePending } = useQuery(me);
-  const {
-    data: stats,
-    error: statsError,
-    isPending: statsPending,
-    isFetching,
-    refetch,
-  } = useQuery(getDashboardStats, {});
-
-  const user = meData?.user;
-  const series = stats ? mergeTimeSeries(stats) : [];
-  const recentUsers = stats ? sumPoints(stats.userGrowth) : 0;
-  const successfulLogins = stats ? sumPoints(stats.loginSuccess) : 0;
-  const failedLogins = stats ? sumPoints(stats.loginFailure) : 0;
-  const operationCount = stats ? sumPoints(stats.operationCount) : 0;
-  const todaySeries = series.at(-1);
-  const dateLabel = new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  }).format(new Date());
-
-  const metricValue = (value: bigint | undefined) => {
-    if (statsError) return "—";
-    if (statsPending || value === undefined) return <Skeleton className="h-7 w-10" />;
-    return Number(value);
-  };
+  const { data, error, isPending, isFetching, refetch } = useQuery(getDashboardStats, {});
+  const number = useMemo(() => new Intl.NumberFormat(locale), [locale]);
+  const stats = error ? undefined : data;
+  const dateLabel = new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(new Date());
 
   return (
-    <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-col gap-4 overflow-auto">
-      <div className="flex flex-col gap-4 pb-1 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div className="mb-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-            <CalendarDaysIcon className="size-3.5" />
-            <span>{dateLabel}</span>
-            <span aria-hidden="true">·</span>
-            <span>{t("dashboard.period14")}</span>
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t("dashboard.overviewTitle")}</h1>
+    <div className="@container/dashboard mx-auto w-full min-w-0 max-w-[1440px]">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight">{t("dashboard.title")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t("dashboard.overviewDesc")}</p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={isFetching}
-          onClick={() => void refetch()}
-        >
-          <RefreshCwIcon className={cn("size-4", isFetching && "animate-spin")} />
-          {t("common.refresh")}
-        </Button>
-      </div>
-
-      <section className="grid shrink-0 overflow-hidden rounded-lg border border-border bg-card sm:grid-cols-2 lg:grid-cols-4">
-        <Metric
-          icon={UsersIcon}
-          label={t("dashboard.totalUsers")}
-          value={metricValue(stats?.totalUsers)}
-          caption={t("dashboard.recentUsers", { count: recentUsers })}
-          positive={recentUsers > 0}
-        />
-        <Metric
-          icon={ShieldCheckIcon}
-          label={t("dashboard.totalRoles")}
-          value={metricValue(stats?.totalRoles)}
-          caption={t("dashboard.roleCaption")}
-        />
-        <Metric
-          icon={ActivityIcon}
-          label={t("dashboard.activeSessions")}
-          value={metricValue(stats?.activeSessions)}
-          caption={t("dashboard.sessionCaption")}
-        />
-        <Metric
-          icon={HashIcon}
-          label={t("dashboard.todayLogins")}
-          value={metricValue(stats?.todayLogins)}
-          caption={t("dashboard.todayLoginSummary", {
-            success: todaySeries?.loginSuccess ?? 0,
-            failure: todaySeries?.loginFailure ?? 0,
-          })}
-          positive={(todaySeries?.loginSuccess ?? 0) > 0 && (todaySeries?.loginFailure ?? 0) === 0}
-        />
-      </section>
-
-      {statsError ? (
-        <div className="rounded-lg border border-border bg-card px-5 py-10 text-center text-sm text-muted-foreground">
-          {t("dashboard.noPermission")}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <CalendarDaysIcon aria-hidden="true" className="size-3.5" />
+            {dateLabel}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="aria-disabled:opacity-50"
+            aria-disabled={isFetching}
+            onClick={() => { if (!isFetching) void refetch(); }}
+          >
+            <RefreshCwIcon aria-hidden="true" className={cn("size-3.5", isFetching && "motion-safe:animate-spin")} />
+            {t("common.refresh")}
+          </Button>
         </div>
-      ) : (
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(19rem,1fr)]">
-          <section className="min-w-0 rounded-lg border border-border bg-card">
-            <PanelHeader
-              title={t("dashboard.accessTrend")}
-              description={t("dashboard.accessTrendDesc")}
-              action={
-                <div className="hidden items-center gap-3 text-[11px] text-muted-foreground sm:flex">
-                  <span className="flex items-center gap-1.5"><i className="size-1.5 rounded-full bg-chart-1" />{t("dashboard.newUsers")}</span>
-                  <span className="flex items-center gap-1.5"><i className="size-1.5 rounded-full bg-chart-2" />{t("dashboard.loginSuccess")}</span>
-                  <span className="flex items-center gap-1.5"><i className="size-1.5 rounded-full bg-destructive" />{t("dashboard.loginFailure")}</span>
-                </div>
-              }
-            />
-            <div className="p-4 sm:p-5">
-              {statsPending ? (
-                <Skeleton className="h-[260px] w-full" />
-              ) : series.length === 0 ? (
-                <div className="flex h-[260px] items-center justify-center text-sm text-muted-foreground">{t("common.noData")}</div>
-              ) : (
-                <ChartContainer height={260}>
-                  <ComposedChart data={series} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                    <CartesianGrid vertical={false} strokeDasharray="2 4" className="stroke-border" />
-                    <XAxis dataKey="date" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={24} />
-                    <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} allowDecimals={false} />
-                    <ChartTooltipContent cursor={{ fill: "var(--muted)", fillOpacity: 0.35 }} />
-                    <Bar dataKey="loginSuccess" name={t("dashboard.loginSuccess")} stackId="logins" fill={CHART_COLORS.success} radius={[2, 2, 0, 0]} maxBarSize={18} />
-                    <Bar dataKey="loginFailure" name={t("dashboard.loginFailure")} stackId="logins" fill={CHART_COLORS.danger} radius={[2, 2, 0, 0]} maxBarSize={18} />
-                    <Line type="linear" dataKey="userGrowth" name={t("dashboard.newUsers")} stroke={CHART_COLORS.primary} dot={false} activeDot={{ r: 3 }} strokeWidth={2} />
-                  </ComposedChart>
-                </ChartContainer>
-              )}
-            </div>
-          </section>
+      </header>
 
-          <section className="min-w-0 rounded-lg border border-border bg-card">
-            <PanelHeader title={t("dashboard.activitySummary")} description={t("dashboard.activitySummaryDesc")} />
-            <div className="px-5 py-1">
-              <SummaryRow icon={CheckCircle2Icon} label={t("dashboard.successfulLogins")} detail={t("dashboard.period14")} value={statsPending ? <Skeleton className="h-5 w-8" /> : successfulLogins} tone="success" />
-              <SummaryRow icon={TriangleAlertIcon} label={t("dashboard.failedLogins")} detail={t("dashboard.period14")} value={statsPending ? <Skeleton className="h-5 w-8" /> : failedLogins} tone={failedLogins > 0 ? "warning" : "default"} />
-              <SummaryRow icon={ActivityIcon} label={t("dashboard.operations")} detail={t("dashboard.period14")} value={statsPending ? <Skeleton className="h-5 w-8" /> : operationCount} />
-              <SummaryRow icon={UserRoundIcon} label={t("dashboard.activeSessions")} detail={t("dashboard.currentSnapshot")} value={metricValue(stats?.activeSessions)} />
-            </div>
-          </section>
+      <Tabs defaultValue="overview" className="gap-0">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-border">
+          <TabsList aria-label={t("dashboard.sections")} className="h-8 max-w-full justify-start overflow-x-auto rounded-none border-0 bg-transparent p-0">
+            {dashboardTabs.map(([value, label]) => (
+              <TabsTrigger key={value} value={value} className={tabClass}>{t(label)}</TabsTrigger>
+            ))}
+          </TabsList>
+          <span className="py-2 text-xs text-muted-foreground">{t("dashboard.period14")}</span>
         </div>
-      )}
-
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(19rem,1fr)]">
-        <section className="min-w-0 rounded-lg border border-border bg-card">
-          <PanelHeader title={t("dashboard.operationTrend")}
-            description={t("dashboard.operationTrendDesc")} />
-          <div className="p-4 sm:p-5">
-            {statsError ? (
-              <div className="flex h-[210px] items-center justify-center text-sm text-muted-foreground">{t("dashboard.noPermission")}</div>
-            ) : statsPending ? (
-              <Skeleton className="h-[210px] w-full" />
-            ) : series.length === 0 ? (
-              <div className="flex h-[210px] items-center justify-center text-sm text-muted-foreground">{t("common.noData")}</div>
-            ) : (
-              <ChartContainer height={210}>
-                <BarChart data={series} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                  <CartesianGrid vertical={false} strokeDasharray="2 4" className="stroke-border" />
-                  <XAxis dataKey="date" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={24} />
-                  <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} allowDecimals={false} />
-                  <ChartTooltipContent />
-                  <Bar dataKey="operations" name={t("dashboard.operations")} fill={CHART_COLORS.primary} radius={[2, 2, 0, 0]} maxBarSize={28} />
-                </BarChart>
-              </ChartContainer>
-            )}
+        <div aria-live="polite">
+          {error && (
+            <p className={cn(panelClass, "mt-3 px-4 py-3 text-sm text-muted-foreground")}>
+              {t(error.code === Code.PermissionDenied ? "dashboard.noPermission" : "dashboard.statsUnavailable")}
+            </p>
+          )}
+        </div>
+        <TabsContent value="overview" className={tabContentClass}>
+          <div className="pt-3">
+            <Overview stats={stats} pending={isPending} number={number} unavailable={!!error} />
           </div>
-        </section>
-
-        <section className="min-w-0 rounded-lg border border-border bg-card">
-          <PanelHeader title={t("dashboard.currentUser")} description={t("dashboard.accountSummaryDesc")} />
-          <div className="p-5">
-            {mePending || !user ? (
-              <Skeleton className="h-40 w-full" />
-            ) : (
-              <>
-                <div className="flex items-center gap-3 border-b border-border pb-4">
-                  <span className="flex size-10 items-center justify-center rounded-md bg-primary/10 text-sm font-semibold text-primary">
-                    {(user.name || user.email || "?").charAt(0).toUpperCase()}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold">{user.name || user.email}</p>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">{user.email}</p>
-                  </div>
-                </div>
-                <dl className="mt-4 grid grid-cols-2 gap-x-5 gap-y-4 text-xs">
-                  <div>
-                    <dt className="text-muted-foreground">{t("dashboard.accountId")}</dt>
-                    <dd className="mt-1 font-medium tabular-nums">{String(user.id)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">{t("common.status")}</dt>
-                    <dd className="mt-1 font-medium">{user.status ? t("common.enabled") : t("common.disabled")}</dd>
-                  </div>
-                  <div className="col-span-2">
-                    <dt className="text-muted-foreground">{t("common.roles")}</dt>
-                    <dd className="mt-1.5 flex flex-wrap gap-1.5">
-                      {user.roles.length > 0 ? user.roles.map((role) => (
-                        <Badge key={role} variant="outline" className="rounded px-1.5 py-0 font-medium">
-                          {t(`roles.${role}`) !== `roles.${role}` ? t(`roles.${role}`) : role}
-                        </Badge>
-                      )) : <span className="text-muted-foreground">—</span>}
-                    </dd>
-                  </div>
-                </dl>
-              </>
-            )}
-          </div>
-        </section>
-      </div>
+        </TabsContent>
+        <TabsContent value="access" className={tabContentClass} tabIndex={error ? -1 : 0}>
+          {!error && (
+            <div className="pt-3">
+              <AccessAnalytics stats={stats} pending={isPending} number={number} />
+            </div>
+          )}
+        </TabsContent>
+        <TabsContent value="operations" className={tabContentClass} tabIndex={error ? -1 : 0}>
+          {!error && (
+            <div className="pt-3">
+              <ChartPanel
+                title={t("dashboard.operationTrend")}
+                description={t("dashboard.operationTrendDesc")}
+                series={[{ key: "operations", label: t("dashboard.operations"), points: stats?.operationCount, color: CHART_COLORS.primary }]}
+                pending={isPending}
+                number={number}
+              />
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
