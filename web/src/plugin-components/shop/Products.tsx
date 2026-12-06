@@ -1,17 +1,19 @@
 import { ConnectError } from "@connectrpc/connect";
 import { createConnectQueryKey, useMutation, useQuery } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { ListPanel, ListToolbar } from "@/components/list-panel";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -48,6 +50,7 @@ export default function Products() {
   const [keyword, setKeyword] = useState("");
   const [editing, setEditing] = useState<ShopProduct | null>(null);
   const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<bigint | null>(null);
 
   const { data, isPending } = useQuery(listProducts, {
     page: { page: 1, pageSize: 50 },
@@ -62,6 +65,7 @@ export default function Products() {
 
   const remove = useMutation(deleteProduct, {
     onSuccess: () => {
+      setDeletingId(null);
       void invalidate();
       toast.success(t("plg.shop.deletedToast"));
     },
@@ -70,26 +74,27 @@ export default function Products() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex items-center justify-between">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div>
-          <h1 className="text-2xl font-semibold">{t("plg.shop.title")}</h1>
+          <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("plg.shop.title")}</h1>
           <p className="text-sm text-muted-foreground">{t("plg.shop.subtitle")}</p>
         </div>
-        {can("plg_shop_product:create") && (
-          <Button onClick={() => setCreating(true)}>{t("plg.shop.add")}</Button>
-        )}
-      </div>
+      </header>
 
-      <div className="flex gap-2">
-        <Input
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-          placeholder={t("plg.shop.name")}
-          className="max-w-xs"
-        />
-      </div>
-
-      <Card className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
+      <ListPanel>
+        <ListToolbar className="justify-between">
+          <Input
+            type="search"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            aria-label={t("plg.shop.searchProducts")}
+            placeholder={t("plg.shop.searchProducts")}
+            className="min-w-0 max-w-xs flex-1 basis-40"
+          />
+          {can("plg_shop_product:create") && (
+            <Button onClick={() => setCreating(true)}>{t("plg.shop.add")}</Button>
+          )}
+        </ListToolbar>
         <Table>
           <TableHeader>
             <TableRow>
@@ -127,13 +132,27 @@ export default function Products() {
                       </Button>
                     )}
                     {can("plg_shop_product:delete") && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => remove.mutate({ id: p.id })}
-                      >
-                        {t("common.delete")}
-                      </Button>
+                      <Dialog open={deletingId === p.id} onOpenChange={(open) => setDeletingId(open ? p.id : null)}>
+                        <DialogTrigger asChild>
+                          <Button variant="danger-ghost" size="sm" disabled={remove.isPending}>
+                            {t("common.delete")}
+                          </Button>
+                        </DialogTrigger>
+                        <DialogContent showCloseButton={false}>
+                          <DialogHeader>
+                            <DialogTitle>{t("plg.shop.deleteProduct", { name: p.name })}</DialogTitle>
+                            <DialogDescription>{t("plg.shop.deleteDesc")}</DialogDescription>
+                          </DialogHeader>
+                          <DialogFooter>
+                            <Button variant="outline" onClick={() => setDeletingId(null)}>
+                              {t("common.cancel")}
+                            </Button>
+                            <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate({ id: p.id })}>
+                              {t("common.delete")}
+                            </Button>
+                          </DialogFooter>
+                        </DialogContent>
+                      </Dialog>
                     )}
                   </TableCell>
                 </TableRow>
@@ -141,7 +160,7 @@ export default function Products() {
             )}
           </TableBody>
         </Table>
-      </Card>
+      </ListPanel>
 
       {creating && (
         <ProductDialog
@@ -180,6 +199,7 @@ function ProductDialog({
   onDone: () => void;
 }) {
   const { t } = useI18n();
+  const id = useId();
   const [name, setName] = useState(product?.name ?? "");
   const [price, setPrice] = useState(String(product?.price ?? 0n));
   const [description, setDescription] = useState(product?.description ?? "");
@@ -216,20 +236,21 @@ function ProductDialog({
         </DialogHeader>
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <Label>{t("plg.shop.name")}</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} />
+            <Label htmlFor={`${id}-name`}>{t("plg.shop.name")}</Label>
+            <Input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div className="flex flex-col gap-2">
-            <Label>{t("plg.shop.price")}</Label>
+            <Label htmlFor={`${id}-price`}>{t("plg.shop.price")}</Label>
             <Input
+              id={`${id}-price`}
               type="number"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
             />
           </div>
           <div className="flex flex-col gap-2">
-            <Label>{t("plg.shop.description")}</Label>
-            <Input value={description} onChange={(e) => setDescription(e.target.value)} />
+            <Label htmlFor={`${id}-description`}>{t("plg.shop.description")}</Label>
+            <Input id={`${id}-description`} value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
         </div>
         <DialogFooter>

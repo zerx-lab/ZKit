@@ -381,7 +381,7 @@ const i18nTmpl = `export default {
 const webTmpl = `import { useQuery } from "@connectrpc/connect-query";
 import { useState } from "react";
 
-import { Card } from "@/components/ui/card";
+import { ListPanel, ListToolbar } from "@/components/list-panel";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -406,17 +406,20 @@ export default function {{.Pascal}}() {
   const items = data?.items ?? [];
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold">{t("plg.{{.Name}}.title")}</h1>
-      </div>
-      <Input
-        value={keyword}
-        onChange={(e) => setKeyword(e.target.value)}
-        placeholder={t("common.search")}
-        className="max-w-xs"
-      />
-      <Card className="p-0">
+    <div className="flex h-full min-h-0 flex-col gap-4">
+      <header>
+        <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("plg.{{.Name}}.title")}</h1>
+      </header>
+      <ListPanel>
+        <ListToolbar>
+          <Input
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            aria-label={t("common.search")}
+            placeholder={t("common.search")}
+            className="max-w-xs"
+          />
+        </ListToolbar>
         <Table>
           <TableHeader>
             <TableRow>
@@ -431,6 +434,10 @@ export default function {{.Pascal}}() {
                   <Skeleton className="h-8 w-full" />
                 </TableCell>
               </TableRow>
+            ) : items.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={2} className="py-6 text-center text-muted-foreground">{t("common.noData")}</TableCell>
+              </TableRow>
             ) : (
               items.map((it) => (
                 <TableRow key={String(it.id)}>
@@ -441,7 +448,7 @@ export default function {{.Pascal}}() {
             )}
           </TableBody>
         </Table>
-      </Card>
+      </ListPanel>
     </div>
   );
 }

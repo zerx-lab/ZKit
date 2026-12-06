@@ -5,7 +5,16 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { ListPanel, ListToolbar } from "@/components/list-panel";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -35,6 +44,7 @@ export default function Categories() {
   const { can } = usePermissions();
   const qc = useQueryClient();
   const [name, setName] = useState("");
+  const [deletingId, setDeletingId] = useState<bigint | null>(null);
 
   const { data, isPending } = useQuery(listCategories, { page: { page: 1, pageSize: 50 } });
   const categories = data?.categories ?? [];
@@ -54,6 +64,7 @@ export default function Categories() {
   });
   const remove = useMutation(deleteCategory, {
     onSuccess: () => {
+      setDeletingId(null);
       void invalidate();
       toast.success(t("plg.shop.deletedToast"));
     },
@@ -63,28 +74,33 @@ export default function Categories() {
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
       <div>
-        <h1 className="text-2xl font-semibold">{t("plg.shop.categories")}</h1>
+        <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("plg.shop.categories")}</h1>
         <p className="text-sm text-muted-foreground">{t("plg.shop.categoriesSubtitle")}</p>
       </div>
 
-      {can("plg_shop_category:create") && (
-        <div className="flex gap-2">
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t("plg.shop.name")}
-            className="max-w-xs"
-          />
-          <Button
-            onClick={() => name.trim() && create.mutate({ name: name.trim() })}
-            disabled={create.isPending}
-          >
-            {t("common.add")}
-          </Button>
-        </div>
-      )}
-
-      <Card className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
+      <ListPanel>
+        {can("plg_shop_category:create") && (
+          <ListToolbar>
+            <form
+              className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (name.trim() && !create.isPending) create.mutate({ name: name.trim() });
+              }}
+            >
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                aria-label={t("plg.shop.name")}
+                placeholder={t("plg.shop.name")}
+                className="min-w-0 max-w-xs flex-1 basis-40"
+              />
+              <Button type="submit" disabled={create.isPending}>
+                {t("common.add")}
+              </Button>
+            </form>
+          </ListToolbar>
+        )}
         <Table>
           <TableHeader>
             <TableRow>
@@ -113,13 +129,27 @@ export default function Categories() {
                   <TableCell>{c.name}</TableCell>
                   <TableCell className="text-right">
                     {can("plg_shop_category:delete") && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => remove.mutate({ id: c.id })}
-                      >
-                        {t("common.delete")}
-                      </Button>
+                      <Dialog open={deletingId === c.id} onOpenChange={(open) => setDeletingId(open ? c.id : null)}>
+                        <DialogTrigger asChild>
+                          <Button variant="danger-ghost" size="sm" disabled={remove.isPending}>
+                            {t("common.delete")}
+                          </Button>
+                        </DialogTrigger>
+                        <DialogContent showCloseButton={false}>
+                          <DialogHeader>
+                            <DialogTitle>{t("plg.shop.deleteCategory", { name: c.name })}</DialogTitle>
+                            <DialogDescription>{t("plg.shop.deleteDesc")}</DialogDescription>
+                          </DialogHeader>
+                          <DialogFooter>
+                            <Button variant="outline" onClick={() => setDeletingId(null)}>
+                              {t("common.cancel")}
+                            </Button>
+                            <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate({ id: c.id })}>
+                              {t("common.delete")}
+                            </Button>
+                          </DialogFooter>
+                        </DialogContent>
+                      </Dialog>
                     )}
                   </TableCell>
                 </TableRow>
@@ -127,7 +157,7 @@ export default function Categories() {
             )}
           </TableBody>
         </Table>
-      </Card>
+      </ListPanel>
     </div>
   );
 }

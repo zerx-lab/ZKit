@@ -41,7 +41,7 @@ function PublicPage() {
 
   if (isPending) {
     return (
-      <div className="flex min-h-svh items-center justify-center">
+      <div className="flex min-h-svh items-center justify-center p-4">
         <Skeleton className="h-64 w-full max-w-3xl" />
       </div>
     );
@@ -49,9 +49,9 @@ function PublicPage() {
 
   if (!Lazy) {
     return (
-      <div className="flex min-h-svh flex-col items-center justify-center gap-2 text-muted-foreground">
-        <p className="text-lg font-medium">{t("common.notFound")}</p>
-        <p className="text-sm">{path}</p>
+      <div className="flex min-h-svh min-w-0 flex-col items-center justify-center gap-2 p-4 text-center wrap-anywhere">
+        <p className="text-lg font-semibold">{t("common.notFound")}</p>
+        <p className="max-w-full font-mono text-sm text-muted-foreground">{path}</p>
       </div>
     );
   }
@@ -59,7 +59,7 @@ function PublicPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-svh items-center justify-center">
+        <div className="flex min-h-svh items-center justify-center p-4">
           <Skeleton className="h-64 w-full max-w-3xl" />
         </div>
       }
