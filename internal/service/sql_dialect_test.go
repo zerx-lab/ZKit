@@ -1,7 +1,6 @@
 package service
 
 import (
-	"context"
 	"os"
 	"slices"
 	"strings"
@@ -114,10 +113,32 @@ func testDialectAuth(t *testing.T, db *gorm.DB, prefix string) {
 	email := prefix + "@" + strings.Repeat(strings.Repeat("a", 58)+".", 3) + "example.com"
 	const password = "password1"
 	svc := newAuthService(t, db, config.AuthConfig{CaptchaThreshold: 2, LockThreshold: 5, LockFor: time.Hour})
+	// This rollback fixture uses one transaction connection. Let each asynchronous
+	// audit INSERT finish before issuing the next query on that connection.
+	inserted := make(chan error, 1)
+	if err := db.Callback().Create().After("gorm:commit_or_rollback_transaction").Register("test:login_log_inserted", func(tx *gorm.DB) {
+		if _, ok := tx.Statement.Dest.(*model.LoginLog); ok {
+			inserted <- tx.Error
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitForLog := func() {
+		t.Helper()
+		select {
+		case err := <-inserted:
+			if err != nil {
+				t.Fatalf("insert login log: %v", err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for login log insert")
+		}
+	}
 	registered, err := svc.Register(t.Context(), connect.NewRequest(&zerxv1.RegisterRequest{Email: email, Name: "Admin", Password: password}))
 	if err != nil {
 		t.Fatalf("first registration: %v", err)
 	}
+	waitForLog()
 	user := registered.Msg.GetUser()
 	if user.GetEmail() != email || !slices.Equal(user.GetRoles(), []string{model.RoleAdmin}) {
 		t.Fatalf("first account = email %q, roles %v, want %q and admin", user.GetEmail(), user.GetRoles(), email)
@@ -125,6 +146,7 @@ func testDialectAuth(t *testing.T, db *gorm.DB, prefix string) {
 	if _, err := svc.Login(t.Context(), connect.NewRequest(&zerxv1.LoginRequest{Email: email, Password: "wrong-password"})); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("wrong password: %v, want unauthenticated", err)
 	}
+	waitForLog()
 	attempts, err := gorm.G[model.LoginAttempt](db).Where("attempt_key LIKE ?", email+"|%").Count(t.Context(), "attempt_key")
 	if err != nil || attempts != 1 {
 		t.Fatalf("persisted login attempts = %d, err = %v, want 1", attempts, err)
@@ -138,26 +160,14 @@ func testDialectAuth(t *testing.T, db *gorm.DB, prefix string) {
 		t.Fatal("login did not return the registered administrator and a session")
 	}
 
-	// Register and Login write logs asynchronously. Wait for all three before
-	// checking the failure filter or rolling back the fixtures.
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	ticker := time.NewTicker(10 * time.Millisecond)
-	defer ticker.Stop()
+	waitForLog()
 	logs := NewLogService(db)
-	for {
-		res, err := logs.ListLoginLogs(ctx, connect.NewRequest(&zerxv1.ListLoginLogsRequest{Keyword: prefix}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if res.Msg.GetTotal() == 3 {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatalf("login logs: got %d rows, want 3", res.Msg.GetTotal())
-		case <-ticker.C:
-		}
+	all, err := logs.ListLoginLogs(t.Context(), connect.NewRequest(&zerxv1.ListLoginLogsRequest{Keyword: prefix}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total := all.Msg.GetTotal(); total != 3 {
+		t.Fatalf("login logs = %d, want 3", total)
 	}
 	failed, err := logs.ListLoginLogs(t.Context(), connect.NewRequest(&zerxv1.ListLoginLogsRequest{Keyword: prefix, Success: 2}))
 	if err != nil {
