@@ -58,7 +58,7 @@ export const CHART_COLORS = {
   primary: "var(--chart-1)",
   secondary: "var(--chart-3)",
   success: "var(--chart-2)",
-  danger: "#ef4444",
+  danger: "var(--destructive)",
   muted: "var(--muted-foreground)",
 } as const;
 
