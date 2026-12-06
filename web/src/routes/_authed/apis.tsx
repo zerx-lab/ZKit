@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { Can } from "@/components/can";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
-import { Card } from "@/components/ui/card";
+import { ListPanel, ListToolbar } from "@/components/list-panel";
 import {
   Dialog,
   DialogContent,
@@ -146,59 +146,58 @@ function ApisPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t("apiPage.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("apiPage.subtitle")}</p>
-        </div>
-        <Can code="api:update">
-          <Button onClick={() => void handleSync()} disabled={syncMut.isPending}>
-            <RefreshCwIcon className="size-4" />
-            {t("apiPage.sync")}
-          </Button>
-        </Can>
-      </div>
+      <header className="shrink-0 space-y-1">
+        <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("apiPage.title")}</h1>
+        <p className="text-sm text-muted-foreground">{t("apiPage.subtitle")}</p>
+      </header>
 
-      <div className="flex shrink-0 flex-wrap items-center gap-3">
-        <Input
-          className="max-w-xs"
-          placeholder={t("apiPage.searchPlaceholder")}
-          value={keyword}
-          onChange={(e) => {
-            setKeyword(e.target.value);
-            resetPage();
-          }}
-        />
-        <Select
-          value={groupFilter}
-          onValueChange={(v) => {
-            setGroupFilter(v);
-            resetPage();
-          }}
-        >
-          <SelectTrigger className="w-48">
-            <SelectValue placeholder={t("apiPage.filterGroup")} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_GROUPS}>{t("apiPage.allGroups")}</SelectItem>
-            {allGroupNames.map((g) => (
-              <SelectItem key={g} value={g}>
-                {g}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => (allCollapsed ? expandAll() : collapseAll())}
-          disabled={groupNames.length === 0}
-        >
-          {allCollapsed ? t("apiPage.expandAll") : t("apiPage.collapseAll")}
-        </Button>
-      </div>
-
-      <Card className="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
+      <ListPanel>
+        <ListToolbar>
+          <Input
+            className="w-64 max-w-full"
+            aria-label={t("apiPage.searchPlaceholder")}
+            placeholder={t("apiPage.searchPlaceholder")}
+            value={keyword}
+            onChange={(e) => {
+              setKeyword(e.target.value);
+              resetPage();
+            }}
+          />
+          <Select
+            value={groupFilter}
+            onValueChange={(v) => {
+              setGroupFilter(v);
+              resetPage();
+            }}
+          >
+            <SelectTrigger className="w-48 max-w-full" aria-label={t("apiPage.filterGroup")}>
+              <SelectValue placeholder={t("apiPage.filterGroup")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_GROUPS}>{t("apiPage.allGroups")}</SelectItem>
+              {allGroupNames.map((g) => (
+                <SelectItem key={g} value={g}>
+                  {g}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() => (allCollapsed ? expandAll() : collapseAll())}
+              disabled={groupNames.length === 0}
+            >
+              {allCollapsed ? t("apiPage.expandAll") : t("apiPage.collapseAll")}
+            </Button>
+            <Can code="api:update">
+              <Button onClick={() => void handleSync()} disabled={syncMut.isPending}>
+                <RefreshCwIcon className="size-4" />
+                {t("apiPage.sync")}
+              </Button>
+            </Can>
+          </div>
+        </ListToolbar>
         <Table>
           <TableHeader><TableRow>
             <TableHead>{t("apiPage.procedure")}</TableHead>
@@ -226,22 +225,24 @@ function ApisPage() {
                 const rows = grouped.get(groupName) ?? [];
                 return (
                   <Fragment key={groupName}>
-                    <TableRow
-                      className="cursor-pointer bg-muted/50 hover:bg-muted/70"
-                      onClick={() => toggleGroup(groupName)}
-                    >
-                      <TableCell colSpan={5} className="h-9 py-0">
-                        <span className="flex items-center gap-2">
+                    <TableRow>
+                      <TableCell colSpan={5} className="p-0">
+                        <button
+                          type="button"
+                          aria-expanded={!isCollapsed}
+                          onClick={() => toggleGroup(groupName)}
+                          className="flex min-h-8 w-full items-center gap-2 bg-muted/50 px-3 text-start hover:bg-accent focus-visible:-outline-offset-1"
+                        >
                           {isCollapsed ? (
                             <ChevronRightIcon className="size-3.5 text-muted-foreground" />
                           ) : (
                             <ChevronDownIcon className="size-3.5 text-muted-foreground" />
                           )}
                           <span className="text-sm font-medium">{groupName}</span>
-                          <span className="text-xs tabular-nums text-muted-foreground">
+                          <span className="rounded-sm border border-border px-1.5 text-xs leading-4 tabular-nums text-muted-foreground">
                             {rows.length}
                           </span>
-                        </span>
+                        </button>
                       </TableCell>
                     </TableRow>
                     {!isCollapsed &&
@@ -287,7 +288,7 @@ function ApisPage() {
             setPageSize(ps);
           }}
         />
-      </Card>
+      </ListPanel>
     </div>
   );
 }
@@ -330,7 +331,7 @@ function EditApiDialog({ api }: { api: Api }) {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("common.edit")}</DialogTitle>
-          <DialogDescription className="font-mono text-xs">{api.procedure}</DialogDescription>
+          <DialogDescription className="font-mono wrap-anywhere">{api.procedure}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
@@ -380,18 +381,14 @@ function DeleteApiDialog({ api }: { api: Api }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-        >
+        <Button variant="danger-ghost" size="sm">
           {t("common.delete")}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("common.delete")}</DialogTitle>
-          <DialogDescription className="font-mono text-xs">{api.procedure}</DialogDescription>
+          <DialogDescription className="font-mono wrap-anywhere">{api.procedure}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>

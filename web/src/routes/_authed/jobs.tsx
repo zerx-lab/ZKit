@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
 import { Can } from "@/components/can";
-import { Card } from "@/components/ui/card";
+import { ListPanel } from "@/components/list-panel";
 import {
   Dialog,
   DialogContent,
@@ -96,9 +96,7 @@ function JobsPage() {
       columnHelper.accessor("enabled", {
         header: t("jobs.enabledLabel"),
         cell: (info) => (
-          <Badge variant={info.getValue() ? "default" : "secondary"}>
-            {info.getValue() ? t("common.enabled") : t("common.disabled")}
-          </Badge>
+          <Badge variant={info.getValue() ? "success" : "secondary"}>{info.getValue() ? t("common.enabled") : t("common.disabled")}</Badge>
         ),
       }),
       columnHelper.accessor("lastRunAt", {
@@ -124,17 +122,17 @@ function JobsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t("jobs.title")}</h1>
+          <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("jobs.title")}</h1>
           <p className="text-sm text-muted-foreground">{t("jobs.subtitle")}</p>
         </div>
         <Can code="job:create">
           <CreateJobDialog />
         </Can>
-      </div>
+      </header>
 
-      <Card className="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
+      <ListPanel>
         <Table>
           <TableHeader>{table.getHeaderGroups().map((hg) => (
             <TableRow key={hg.id}>
@@ -182,7 +180,7 @@ function JobsPage() {
             setPageSize(ps);
           }}
         />
-      </Card>
+      </ListPanel>
 
       {historyJob && (
         <JobHistoryDrawer job={historyJob} onClose={() => setHistoryJob(null)} />
@@ -237,7 +235,7 @@ function JobFormFields({
             <div className="flex flex-col gap-2">
               <Label htmlFor={field.name}>{t("jobs.handlerLabel")}</Label>
               <Select value={field.state.value} onValueChange={field.handleChange}>
-                <SelectTrigger id={field.name} onBlur={field.handleBlur}>
+                <SelectTrigger id={field.name} className="w-full" onBlur={field.handleBlur}>
                   <SelectValue placeholder={t("jobs.handlerPlaceholder")} />
                 </SelectTrigger>
                 <SelectContent>
@@ -456,7 +454,7 @@ function DeleteJobDialog({ job }: { job: Job }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
+        <Button variant="danger-ghost" size="sm">
           {t("common.delete")}
         </Button>
       </DialogTrigger>
@@ -498,9 +496,7 @@ function JobHistoryDrawer({ job, onClose }: { job: Job; onClose: () => void }) {
       execColHelper.accessor("status", {
         header: t("jobs.execStatus"),
         cell: (info) => (
-          <Badge variant={info.getValue() === "ok" ? "default" : "destructive"}>
-            {info.getValue()}
-          </Badge>
+          <Badge variant={info.getValue() === "ok" ? "success" : "destructive"}>{info.getValue()}</Badge>
         ),
       }),
       execColHelper.accessor("durationMs", {
@@ -511,7 +507,7 @@ function JobHistoryDrawer({ job, onClose }: { job: Job; onClose: () => void }) {
         header: t("jobs.execError"),
         cell: (info) =>
           info.getValue() ? (
-            <span className="text-xs text-destructive">{info.getValue()}</span>
+            <span className="block w-48 text-sm whitespace-normal text-destructive wrap-anywhere sm:w-64">{info.getValue()}</span>
           ) : null,
       }),
     ]),
@@ -522,12 +518,12 @@ function JobHistoryDrawer({ job, onClose }: { job: Job; onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{t("jobs.historyTitle", { name: job.name })}</DialogTitle>
         </DialogHeader>
-        <div className="flex max-h-[60vh] min-h-0 flex-col overflow-hidden">
-          <Table>
+        <ListPanel className="max-h-[60dvh]">
+          <Table aria-label={t("jobs.historyTitle", { name: job.name })}>
             <TableHeader>{table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id}>
                 {hg.headers.map((h) => (
@@ -558,7 +554,7 @@ function JobHistoryDrawer({ job, onClose }: { job: Job; onClose: () => void }) {
             </TableBody>
           </Table>
           <Pagination
-            className="mt-3 shrink-0 px-2"
+            className="border-t bg-card px-4 py-3"
             page={page}
             pageSize={pageSize}
             total={total}
@@ -567,7 +563,7 @@ function JobHistoryDrawer({ job, onClose }: { job: Job; onClose: () => void }) {
               setPageSize(ps);
             }}
           />
-        </div>
+        </ListPanel>
       </DialogContent>
     </Dialog>
   );

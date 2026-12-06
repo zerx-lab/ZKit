@@ -276,6 +276,7 @@ export const en = {
   dictPage: {
     title: "Dictionaries",
     subtitle: "Manage lookup dictionaries and their items.",
+    types: "Dictionary types",
     items: "Items",
     selectDict: "Select a dictionary to view its items.",
     addDict: "Add dictionary",

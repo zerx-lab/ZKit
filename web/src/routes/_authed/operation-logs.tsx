@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
 import { Can } from "@/components/can";
-import { Card } from "@/components/ui/card";
+import { ListPanel, ListToolbar } from "@/components/list-panel";
 import {
   Dialog,
   DialogContent,
@@ -130,74 +130,74 @@ function OperationLogsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {t("logPage.operationTitle")}
-          </h1>
-          <p className="text-sm text-muted-foreground">{t("logPage.subtitle")}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Can code="operation-log:export">
-            <Button variant="outline" size="sm" onClick={() => void handleExport()}>
-              <DownloadIcon className="size-4" />
-              {t("common.export")}
-            </Button>
-          </Can>
-          {isAdmin && <CleanDialog />}
-        </div>
-      </div>
+      <header className="shrink-0 space-y-1">
+        <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("logPage.operationTitle")}</h1>
+        <p className="text-sm text-muted-foreground">{t("logPage.subtitle")}</p>
+      </header>
 
-      {/* Filters */}
-      <div className="flex shrink-0 flex-wrap gap-2 rounded-lg border bg-card p-3"><Input
-        placeholder={t("logPage.searchPlaceholder")}
-        value={keyword}
-        onChange={(e) => { setKeyword(e.target.value); setPage(1); }}
-        className="max-w-xs"
-      />
-      <Select
-        value={statusFilter}
-        onValueChange={(v) => { setStatusFilter(v === "_all" ? "" : v); setPage(1); }}
-      >
-        <SelectTrigger className="w-40">
-          <SelectValue placeholder={t("logPage.allStatuses")} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="_all">{t("logPage.allStatuses")}</SelectItem>
-          <SelectItem value="ok">{t("logPage.statusOk")}</SelectItem>
-          <SelectItem value="permission_denied">permission_denied</SelectItem>
-          <SelectItem value="unauthenticated">unauthenticated</SelectItem>
-          <SelectItem value="invalid_argument">invalid_argument</SelectItem>
-          <SelectItem value="not_found">not_found</SelectItem>
-          <SelectItem value="internal">internal</SelectItem>
-        </SelectContent>
-      </Select>
-      <Input
-        placeholder={t("logPage.methodPlaceholder")}
-        value={methodFilter}
-        onChange={(e) => { setMethodFilter(e.target.value); setPage(1); }}
-        className="w-32"
-      />
-      <div className="flex items-center gap-1">
-        <Label className="text-sm text-muted-foreground whitespace-nowrap">{t("logPage.filterStartDate")}</Label>
-        <Input
-          type="date"
-          value={startDate}
-          onChange={(e) => { setStartDate(e.target.value); setPage(1); }}
-          className="w-36"
-        />
-      </div>
-      <div className="flex items-center gap-1">
-        <Label className="text-sm text-muted-foreground whitespace-nowrap">{t("logPage.filterEndDate")}</Label>
-        <Input
-          type="date"
-          value={endDate}
-          onChange={(e) => { setEndDate(e.target.value); setPage(1); }}
-          className="w-36"
-        />
-      </div></div>
-
-      <Card className="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
+      <ListPanel>
+        <ListToolbar>
+          <Input
+            aria-label={t("logPage.searchPlaceholder")}
+            placeholder={t("logPage.searchPlaceholder")}
+            value={keyword}
+            onChange={(e) => { setKeyword(e.target.value); setPage(1); }}
+            className="w-64 max-w-full"
+          />
+          <Select
+            value={statusFilter}
+            onValueChange={(v) => { setStatusFilter(v === "_all" ? "" : v); setPage(1); }}
+          >
+            <SelectTrigger className="max-w-full" aria-label={t("logPage.allStatuses")}>
+              <SelectValue placeholder={t("logPage.allStatuses")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="_all">{t("logPage.allStatuses")}</SelectItem>
+              <SelectItem value="ok">{t("logPage.statusOk")}</SelectItem>
+              <SelectItem value="permission_denied">permission_denied</SelectItem>
+              <SelectItem value="unauthenticated">unauthenticated</SelectItem>
+              <SelectItem value="invalid_argument">invalid_argument</SelectItem>
+              <SelectItem value="not_found">not_found</SelectItem>
+              <SelectItem value="internal">internal</SelectItem>
+            </SelectContent>
+          </Select>
+          <Input
+            aria-label={t("logPage.methodPlaceholder")}
+            placeholder={t("logPage.methodPlaceholder")}
+            value={methodFilter}
+            onChange={(e) => { setMethodFilter(e.target.value); setPage(1); }}
+            className="w-32 max-w-full"
+          />
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <Label htmlFor="log-start-date" className="text-sm text-muted-foreground">{t("logPage.filterStartDate")}</Label>
+            <Input
+              id="log-start-date"
+              type="date"
+              value={startDate}
+              onChange={(e) => { setStartDate(e.target.value); setPage(1); }}
+              className="w-36 max-w-full"
+            />
+          </div>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <Label htmlFor="log-end-date" className="text-sm text-muted-foreground">{t("logPage.filterEndDate")}</Label>
+            <Input
+              id="log-end-date"
+              type="date"
+              value={endDate}
+              onChange={(e) => { setEndDate(e.target.value); setPage(1); }}
+              className="w-36 max-w-full"
+            />
+          </div>
+          <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2 empty:hidden">
+            <Can code="operation-log:export">
+              <Button variant="outline" onClick={() => void handleExport()}>
+                <DownloadIcon className="size-4" />
+                {t("common.export")}
+              </Button>
+            </Can>
+            {isAdmin && <CleanDialog />}
+          </div>
+        </ListToolbar>
         <Table>
           <TableHeader><TableRow>
             <TableHead>{t("common.id")}</TableHead>
@@ -246,7 +246,7 @@ function OperationLogsPage() {
             setPageSize(ps);
           }}
         />
-      </Card>
+      </ListPanel>
     </div>
   );
 }
@@ -281,9 +281,7 @@ function OperationLogRow({
         <TableCell>{log.ip}</TableCell>
         <TableCell>{Number(log.latencyMs)}</TableCell>
         <TableCell>
-          <Badge variant={log.status === "ok" ? "default" : "secondary"}>
-            {log.status}
-          </Badge>
+          <Badge variant={log.status === "ok" ? "success" : "destructive"}>{log.status}</Badge>
         </TableCell>
         <TableCell>{String(log.userId)}</TableCell>
         <TableCell>
@@ -331,7 +329,7 @@ function CleanDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline">
+        <Button variant="danger-ghost">
           <Trash2Icon className="size-4" />
           {t("logPage.clean")}
         </Button>

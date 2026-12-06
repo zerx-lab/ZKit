@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { Can } from "@/components/can";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { ListPanel } from "@/components/list-panel";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -63,24 +63,24 @@ function RolesPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t("rolePage.title")}</h1>
+          <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("rolePage.title")}</h1>
           <p className="text-sm text-muted-foreground">{t("rolePage.subtitle")}</p>
         </div>
         <Can code="role:create">
           <RoleDialog mode="create" onDone={invalidate} />
         </Can>
-      </div>
+      </header>
 
-      <Card className="flex min-h-0 flex-1 flex-col overflow-hidden py-0">
+      <ListPanel>
         <Table>
           <TableHeader><TableRow>
-            <TableHead>{t("common.code")}</TableHead>
-            <TableHead>{t("common.name")}</TableHead>
+            <TableHead className="w-1/5">{t("common.code")}</TableHead>
+            <TableHead className="w-1/5">{t("common.name")}</TableHead>
             <TableHead>{t("common.description")}</TableHead>
-            <TableHead>{t("common.sort")}</TableHead>
-            <TableHead className="text-right">{t("common.actions")}</TableHead>
+            <TableHead className="w-16 text-end">{t("common.sort")}</TableHead>
+            <TableHead className="w-px text-end">{t("common.actions")}</TableHead>
           </TableRow></TableHeader>
           <TableBody>
             {isPending ? (
@@ -101,8 +101,8 @@ function RolesPage() {
                     ) : null}
                   </TableCell>
                   <TableCell>{r.name}</TableCell>
-                  <TableCell className="text-muted-foreground">{r.description}</TableCell>
-                  <TableCell>{r.sort}</TableCell>
+                  <TableCell className="min-w-40 whitespace-normal wrap-anywhere text-muted-foreground">{r.description}</TableCell>
+                  <TableCell className="text-end tabular-nums">{r.sort}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">
                       <Can code="role:update">
@@ -121,7 +121,7 @@ function RolesPage() {
             )}
           </TableBody>
         </Table>
-      </Card>
+      </ListPanel>
     </div>
   );
 }
@@ -219,7 +219,7 @@ function DeleteRoleDialog({ role, onDone }: { role: Role; onDone: () => void }) 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
+        <Button variant="danger-ghost" size="sm">
           {t("common.delete")}
         </Button>
       </DialogTrigger>
@@ -266,9 +266,9 @@ function PermissionsDialog({ role }: { role: Role }) {
           {t("rolePage.assign")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85vh] gap-0 overflow-hidden p-0 sm:max-w-[44rem]">
-        <DialogHeader className="border-b px-6 py-5">
-          <div className="flex items-center gap-2.5">
+      <DialogContent className="flex min-h-0 flex-col gap-0 p-0 sm:max-w-[44rem]">
+        <DialogHeader className="shrink-0 border-b px-4 py-3 pr-12 sm:px-6 sm:pr-14">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <DialogTitle>{t("rolePage.assignTitle")}</DialogTitle>
             <Badge variant="secondary" className="font-normal">
               {role.name}
@@ -366,13 +366,13 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
   };
 
   return (
-    <div className="flex h-[min(68vh,34rem)] min-h-0 flex-col">
+    <div className="flex h-[min(68dvh,34rem)] min-h-64 min-w-0 shrink-0 flex-col">
       <Tabs defaultValue="menus" className="min-h-0 flex-1 gap-0">
-        <div className="px-6">
-          <TabsList className="h-12 w-full justify-start gap-8 rounded-none border-b bg-transparent p-0">
+        <div className="px-4 sm:px-6">
+          <TabsList aria-label={t("rolePage.permissions")}>
             <TabsTrigger
               value="menus"
-              className="group relative h-12 flex-none rounded-none border-0 px-0 text-muted-foreground shadow-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:scale-x-0 after:bg-primary after:transition-transform data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none data-[state=active]:after:scale-x-100"
+              className="group"
             >
               <span>{t("rolePage.tabMenus")}</span>
               <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground group-data-[state=active]:bg-primary/10 group-data-[state=active]:text-primary">
@@ -381,7 +381,7 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
             </TabsTrigger>
             <TabsTrigger
               value="apis"
-              className="group relative h-12 flex-none rounded-none border-0 px-0 text-muted-foreground shadow-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:scale-x-0 after:bg-primary after:transition-transform data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none data-[state=active]:after:scale-x-100"
+              className="group"
             >
               <span>{t("rolePage.tabApis")}</span>
               <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground group-data-[state=active]:bg-primary/10 group-data-[state=active]:text-primary">
@@ -390,7 +390,7 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
             </TabsTrigger>
             <TabsTrigger
               value="buttons"
-              className="group relative h-12 flex-none rounded-none border-0 px-0 text-muted-foreground shadow-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:scale-x-0 after:bg-primary after:transition-transform data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none data-[state=active]:after:scale-x-100"
+              className="group"
             >
               <span>{t("rolePage.tabButtons")}</span>
               <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground group-data-[state=active]:bg-primary/10 group-data-[state=active]:text-primary">
@@ -402,13 +402,13 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
 
         <TabsContent
           value="menus"
-          className="mx-6 min-h-0 flex-1 overflow-y-scroll py-3 pr-2 [scrollbar-gutter:stable] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/40 [&::-webkit-scrollbar-track]:bg-muted/50 [&::-webkit-scrollbar]:w-2.5"
+          className="mx-4 overflow-auto py-3 [scrollbar-gutter:stable] sm:mx-6"
         >
           <div className="flex flex-col gap-0.5 py-1">
             {flatMenus.map(({ menu, depth, isGroup }) => (
               <label
                 key={String(menu.id)}
-                className={`flex h-9 cursor-pointer items-center gap-2 rounded-md px-2 transition-colors hover:bg-accent ${
+                className={`flex min-h-8 cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 transition-colors hover:bg-accent pointer-coarse:min-h-11 ${
                   isGroup ? "mt-2 bg-muted/50 first:mt-0" : ""
                 }`}
                 style={{ paddingLeft: depth * 22 + 8 }}
@@ -419,7 +419,7 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
                 />
                 <span
                   className={
-                    isGroup ? "text-sm font-medium text-foreground" : "text-sm"
+                    isGroup ? "min-w-0 text-sm font-medium wrap-anywhere" : "min-w-0 text-sm wrap-anywhere"
                   }
                 >
                   {t(menu.title)}
@@ -431,7 +431,7 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
 
         <TabsContent
           value="apis"
-          className="mx-6 min-h-0 flex-1 overflow-y-scroll py-3 pr-2 [scrollbar-gutter:stable] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/40 [&::-webkit-scrollbar-track]:bg-muted/50 [&::-webkit-scrollbar]:w-2.5"
+          className="mx-4 overflow-auto py-3 [scrollbar-gutter:stable] sm:mx-6"
         >
           <div className="flex flex-col gap-5 py-1">
             {isAdmin ? (
@@ -452,8 +452,8 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
               const allChecked = isAdmin || groupApis.every((a) => procedures.has(a.procedure));
               return (
                 <div key={group} className="flex flex-col gap-1">
-                  <div className="flex h-9 items-center justify-between rounded-md bg-muted/50 px-3">
-                    <span className="text-sm font-medium">{group}</span>
+                  <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 rounded-md bg-muted px-3 py-1.5">
+                    <span className="min-w-0 text-sm font-medium wrap-anywhere">{group}</span>
                     {isAdmin ? (
                       <span className="flex items-center gap-1.5 text-xs font-medium text-primary">
                         <ShieldCheckIcon className="size-3.5" />
@@ -472,15 +472,17 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
                   {groupApis.map((a) => (
                     <label
                       key={String(a.id)}
-                      className="flex h-9 cursor-pointer items-center gap-2 rounded-md px-3 transition-colors hover:bg-accent"
+                      className="flex min-h-8 cursor-pointer items-start gap-2 rounded-md px-3 py-1.5 transition-colors hover:bg-accent pointer-coarse:min-h-11"
                     >
                       <Checkbox
                         checked={isAdmin || procedures.has(a.procedure)}
                         disabled={isAdmin}
                         onCheckedChange={() => toggleProc(a.procedure)}
                       />
-                      <span className="font-mono text-xs">{a.method}</span>
-                      <span className="text-xs text-muted-foreground">{a.description}</span>
+                      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm wrap-anywhere">
+                        <span className="font-mono">{a.method}</span>
+                        <span className="text-muted-foreground">{a.description}</span>
+                      </span>
                     </label>
                   ))}
                 </div>
@@ -491,27 +493,29 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
 
         <TabsContent
           value="buttons"
-          className="mx-6 min-h-0 flex-1 overflow-y-scroll py-3 pr-2 [scrollbar-gutter:stable] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/40 [&::-webkit-scrollbar-track]:bg-muted/50 [&::-webkit-scrollbar]:w-2.5"
+          className="mx-4 overflow-auto py-3 [scrollbar-gutter:stable] sm:mx-6"
         >
           <div className="flex flex-col gap-5 py-1">
             {flatMenus
               .filter(({ menu }) => menu.buttons.length > 0)
               .map(({ menu }) => (
                 <div key={String(menu.id)} className="flex flex-col gap-1">
-                  <span className="flex h-9 items-center rounded-md bg-muted/50 px-3 text-sm font-medium">
+                  <span className="flex min-h-8 items-center rounded-md bg-muted px-3 py-1.5 text-sm font-medium wrap-anywhere">
                     {t(menu.title)}
                   </span>
                   {menu.buttons.map((b) => (
                     <label
                       key={String(b.id)}
-                      className="flex h-9 cursor-pointer items-center gap-2 rounded-md px-3 transition-colors hover:bg-accent"
+                      className="flex min-h-8 cursor-pointer items-start gap-2 rounded-md px-3 py-1.5 transition-colors hover:bg-accent pointer-coarse:min-h-11"
                     >
                       <Checkbox
                         checked={buttonIds.has(b.id)}
                         onCheckedChange={() => toggleButton(b.id)}
                       />
-                      <span className="font-mono text-xs">{b.code}</span>
-                      <span className="text-xs text-muted-foreground">{b.name}</span>
+                      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm wrap-anywhere">
+                        <span className="font-mono">{b.code}</span>
+                        <span className="text-muted-foreground">{b.name}</span>
+                      </span>
                     </label>
                   ))}
                 </div>
@@ -520,7 +524,7 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
         </TabsContent>
       </Tabs>
 
-      <DialogFooter className="border-t px-6 py-4">
+      <DialogFooter className="shrink-0 border-t px-4 py-3 sm:px-6">
         <Button
           variant="outline"
           className="min-w-20"

@@ -46,7 +46,7 @@ export interface PaginationProps {
 }
 
 const itemBase =
-  "inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-2 text-sm tabular-nums transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40";
+  "inline-flex min-h-8 min-w-8 items-center justify-center rounded-md border px-2 py-1 text-sm leading-5 tabular-nums transition-colors focus-visible:-outline-offset-1 disabled:pointer-events-none disabled:opacity-40 pointer-coarse:min-h-10 pointer-coarse:min-w-10";
 const itemIdle = "border-transparent text-foreground hover:bg-accent hover:text-accent-foreground";
 const itemActive = "border-primary bg-card font-semibold text-primary";
 
@@ -81,11 +81,11 @@ export function Pagination({
   };
 
   return (
-    <div className={cn("flex flex-wrap items-center justify-between gap-x-6 gap-y-2", className)}>
-      <p className="text-sm text-muted-foreground">{t("common.total", { count: total })}</p>
+    <div className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2", className)}>
+      <p className="text-sm leading-5 text-muted-foreground tabular-nums">{t("common.total", { count: total })}</p>
 
-      <nav aria-label="pagination" className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <ul className="flex items-center gap-1">
+      <nav aria-label="pagination" className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-2">
+        <ul className="flex max-w-full items-center gap-1 overflow-x-auto">
           <li>
             <button
               type="button"
@@ -156,7 +156,7 @@ export function Pagination({
           </SelectContent>
         </Select>
 
-        <label className="flex items-center gap-2 text-sm text-foreground">
+        <label className="flex items-center gap-2 text-sm leading-5 whitespace-nowrap">
           <span>{t("common.jumpTo")}</span>
           <Input
             type="number"
@@ -168,7 +168,7 @@ export function Pagination({
             onKeyDown={onJumpKey}
             onBlur={commitJump}
             aria-label={t("common.jumpTo")}
-            className="h-8 w-14 px-2 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            className="w-14 px-2 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
           <span>{t("common.jumpUnit")}</span>
         </label>

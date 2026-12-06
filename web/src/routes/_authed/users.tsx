@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
 import { Can } from "@/components/can";
-import { Card } from "@/components/ui/card";
+import { ListPanel, ListToolbar } from "@/components/list-panel";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -109,11 +109,11 @@ function RolesField({ field }: { field: AnyFieldApi }) {
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <Label>{t("users.rolesLabel")}</Label>
-      <div className="flex flex-wrap gap-3">
+    <fieldset className="min-w-0 space-y-2">
+      <legend className="mb-2 text-sm font-medium">{t("users.rolesLabel")}</legend>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
         {allRoles.map((r) => (
-          <label key={r.code} className="flex items-center gap-1.5 cursor-pointer select-none text-sm">
+          <label key={r.code} className="flex min-h-8 max-w-full cursor-pointer items-center gap-2 text-sm wrap-anywhere select-none pointer-coarse:min-h-11">
             <Checkbox
               checked={selected.includes(r.code)}
               onCheckedChange={() => toggle(r.code)}
@@ -123,7 +123,7 @@ function RolesField({ field }: { field: AnyFieldApi }) {
         ))}
       </div>
       {error && <p className="text-destructive text-sm">{error}</p>}
-    </div>
+    </fieldset>
   );
 }
 
@@ -186,9 +186,7 @@ function UsersPage() {
       columnHelper.accessor("status", {
         header: t("common.status"),
         cell: (info) => (
-          <Badge variant={info.getValue() ? "default" : "secondary"}>
-            {info.getValue() ? t("common.enabled") : t("common.disabled")}
-          </Badge>
+          <Badge variant={info.getValue() ? "success" : "secondary"}>{info.getValue() ? t("common.enabled") : t("common.disabled")}</Badge>
         ),
       }),
       columnHelper.accessor("createdAt", {
@@ -224,14 +222,32 @@ function UsersPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t("users.title")}</h1>
+          <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("users.title")}</h1>
           <p className="text-sm text-muted-foreground">{t("users.subtitle")}</p>
         </div>
-        <div className="flex items-center gap-2">
+      </header>
+
+      <ListPanel>
+        <ListToolbar>
+          <form className="me-auto flex min-w-0 flex-1 basis-52 items-center gap-2" onSubmit={applySearch}>
+            <div className="relative min-w-0 flex-1 sm:max-w-xs">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                aria-label={t("users.searchPlaceholder")}
+                placeholder={t("users.searchPlaceholder")}
+                value={keywordInput}
+                onChange={(e) => setKeywordInput(e.target.value)}
+                className="pl-8"
+              />
+            </div>
+            <Button type="submit" variant="outline">
+              {t("common.search")}
+            </Button>
+          </form>
           <Can code="user:export">
-            <Button variant="outline" size="sm" onClick={() => void handleExport()}>
+            <Button variant="outline" onClick={() => void handleExport()}>
               <DownloadIcon className="size-4" />
               {t("common.export")}
             </Button>
@@ -242,24 +258,7 @@ function UsersPage() {
           <Can code="user:create">
             <CreateUserDialog />
           </Can>
-        </div>
-      </div>
-
-      <Card className="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
-        <div className="border-b bg-card px-4 py-3"><form className="flex items-center gap-2" onSubmit={applySearch}>
-          <div className="relative w-full max-w-xs">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder={t("users.searchPlaceholder")}
-              value={keywordInput}
-              onChange={(e) => setKeywordInput(e.target.value)}
-              className="pl-8"
-            />
-          </div>
-          <Button type="submit" variant="secondary">
-            {t("common.search")}
-          </Button>
-        </form></div>
+        </ListToolbar>
 
         <Table>
           <TableHeader>{table.getHeaderGroups().map((headerGroup) => (
@@ -310,7 +309,7 @@ function UsersPage() {
             setPageSize(ps);
           }}
         />
-      </Card>
+      </ListPanel>
     </div>
   );
 }
@@ -586,7 +585,7 @@ function DeleteUserDialog({ user }: { user: User }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
+        <Button variant="danger-ghost" size="sm">
           {t("common.delete")}
         </Button>
       </DialogTrigger>
@@ -701,7 +700,7 @@ function ImportUsersDialog() {
   return (
     <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) { setResult(null); } }}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button variant="outline">
           <UploadIcon className="size-4" />
           {t("common.import")}
         </Button>
@@ -738,7 +737,7 @@ function ImportUsersDialog() {
             <button
               type="button"
               onClick={() => void handleTemplateDownload()}
-              className="text-left text-xs text-primary hover:underline"
+              className="min-h-8 w-fit rounded-sm text-left text-sm text-primary underline-offset-4 hover:underline"
             >
               {t("users.importTemplate")}
             </button>

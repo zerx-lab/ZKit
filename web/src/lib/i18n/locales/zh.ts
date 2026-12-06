@@ -277,6 +277,7 @@ export const zh: typeof en = {
   dictPage: {
     title: "字典管理",
     subtitle: "管理字典及其明细项。",
+    types: "字典类型",
     items: "明细项",
     selectDict: "请选择左侧字典以查看明细。",
     addDict: "新增字典",

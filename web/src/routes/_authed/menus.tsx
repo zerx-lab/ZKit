@@ -16,7 +16,7 @@ import { Can } from "@/components/can";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
-import { Card } from "@/components/ui/card";
+import { ListPanel, ListToolbar } from "@/components/list-panel";
 import {
   Dialog,
   DialogContent,
@@ -282,36 +282,10 @@ function MenusPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t("menuPage.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("menuPage.subtitle")}</p>
-        </div>
-        <Can code="menu:create">
-          <MenuDialog mode="create" onDone={invalidate} />
-        </Can>
-      </div>
-
-      <div className="flex shrink-0 flex-wrap items-center gap-3">
-        <Input
-          className="max-w-xs"
-          placeholder={t("menuPage.searchPlaceholder")}
-          value={keyword}
-          onChange={(e) => {
-            setKeyword(e.target.value);
-            resetPage();
-          }}
-        />
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => (allCollapsed ? expandAll() : collapseAll())}
-          disabled={groupKeys.length === 0}
-        >
-          {allCollapsed ? t("menuPage.expandAll") : t("menuPage.collapseAll")}
-        </Button>
-        {canDrag ? <p className="text-sm text-muted-foreground">{t("menuPage.dragHint")}</p> : null}
-      </div>
+      <header className="shrink-0 space-y-1">
+        <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("menuPage.title")}</h1>
+        <p className="text-sm text-muted-foreground">{t("menuPage.subtitle")}</p>
+      </header>
 
       {hasInactivePluginMenus ? (
         <div className="flex items-start gap-2.5 rounded-lg border border-primary/20 bg-primary/5 px-3.5 py-3 text-sm text-muted-foreground">
@@ -320,7 +294,32 @@ function MenusPage() {
         </div>
       ) : null}
 
-      <Card className="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
+      <ListPanel>
+        <ListToolbar>
+          <Input
+            className="w-64 max-w-full"
+            aria-label={t("menuPage.searchPlaceholder")}
+            placeholder={t("menuPage.searchPlaceholder")}
+            value={keyword}
+            onChange={(e) => {
+              setKeyword(e.target.value);
+              resetPage();
+            }}
+          />
+          {canDrag ? <p className="text-sm text-muted-foreground">{t("menuPage.dragHint")}</p> : null}
+          <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() => (allCollapsed ? expandAll() : collapseAll())}
+              disabled={groupKeys.length === 0}
+            >
+              {allCollapsed ? t("menuPage.expandAll") : t("menuPage.collapseAll")}
+            </Button>
+            <Can code="menu:create">
+              <MenuDialog mode="create" onDone={invalidate} />
+            </Can>
+          </div>
+        </ListToolbar>
         <Table>
           <TableHeader>
             <TableRow>
@@ -468,7 +467,7 @@ function MenusPage() {
             setPageSize(ps);
           }}
         />
-      </Card>
+      </ListPanel>
     </div>
   );
 }
@@ -533,7 +532,7 @@ function MenuDialog({ mode, menu, onDone }: { mode: "create" | "edit"; menu?: Me
           <DialogTitle>{mode === "create" ? t("common.add") : t("common.edit")}</DialogTitle>
           <DialogDescription>{t("menuPage.subtitle")}</DialogDescription>
         </DialogHeader>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label={t("menuPage.parent")} value={parentId} onChange={setParentId} />
           <Field label={t("common.name")} value={name} onChange={setName} />
           <Field label={t("menuPage.path")} value={path} onChange={setPath} />
@@ -595,7 +594,7 @@ function DeleteMenuDialog({ menu, onDone }: { menu: Menu; onDone: () => void }) 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
+        <Button variant="danger-ghost" size="sm">
           {t("common.delete")}
         </Button>
       </DialogTrigger>
@@ -659,29 +658,28 @@ function MenuButtonsDialog({ menu, onDone }: { menu: Menu; onDone: () => void })
         </DialogHeader>
         <div className="flex flex-col gap-3">
           {menu.buttons.map((b) => (
-            <div key={String(b.id)} className="flex items-center justify-between rounded border px-3 py-2">
-              <div className="flex flex-col">
-                <span className="font-mono text-xs">{b.code}</span>
-                <span className="text-xs text-muted-foreground">{b.name}</span>
+            <div key={String(b.id)} className="flex items-center justify-between gap-2 rounded-sm border px-3 py-2">
+              <div className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
+                <span className="font-mono text-sm">{b.code}</span>
+                <span className="text-sm text-muted-foreground">{b.name}</span>
               </div>
               <Button
-                variant="ghost"
+                variant="danger-ghost"
                 size="sm"
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                 onClick={() => void remove(b)}
               >
                 {t("common.delete")}
               </Button>
             </div>
           ))}
-          <div className="flex items-end gap-2">
-            <div className="flex flex-1 flex-col gap-1">
-              <Label>{t("common.code")}</Label>
-              <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="user:create" />
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <Label htmlFor="menu-button-code">{t("common.code")}</Label>
+              <Input id="menu-button-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="user:create" />
             </div>
-            <div className="flex flex-1 flex-col gap-1">
-              <Label>{t("common.name")}</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <Label htmlFor="menu-button-name">{t("common.name")}</Label>
+              <Input id="menu-button-name" value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <Button onClick={() => void add()} disabled={createMut.isPending || !code || !name}>
               {t("menuPage.addButton")}

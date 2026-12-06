@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
 import { Can } from "@/components/can";
-import { Card } from "@/components/ui/card";
+import { ListPanel, ListToolbar } from "@/components/list-panel";
 import {
   Dialog,
   DialogContent,
@@ -133,9 +133,7 @@ function LoginLogsPage() {
       columnHelper.accessor("success", {
         header: t("logPage.status"),
         cell: (info) => (
-          <Badge variant={info.getValue() ? "default" : "destructive"}>
-            {info.getValue() ? t("logPage.success") : t("logPage.failure")}
-          </Badge>
+          <Badge variant={info.getValue() ? "success" : "destructive"}>{info.getValue() ? t("logPage.success") : t("logPage.failure")}</Badge>
         ),
       }),
       columnHelper.accessor("error", {
@@ -178,67 +176,67 @@ function LoginLogsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t("logPage.loginTitle")}</h1>
-          <p className="text-sm text-muted-foreground">{t("logPage.subtitle")}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Can code="login-log:export">
-            <Button variant="outline" size="sm" onClick={() => void handleExport()}>
-              <DownloadIcon className="size-4" />
-              {t("common.export")}
+      <header className="shrink-0 space-y-1">
+        <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("logPage.loginTitle")}</h1>
+        <p className="text-sm text-muted-foreground">{t("logPage.subtitle")}</p>
+      </header>
+
+      <ListPanel>
+        <ListToolbar>
+          <form className="flex w-64 max-w-full items-center gap-2" onSubmit={applySearch}>
+            <Input
+              aria-label={t("logPage.searchPlaceholder")}
+              placeholder={t("logPage.searchPlaceholder")}
+              value={keywordInput}
+              onChange={(e) => setKeywordInput(e.target.value)}
+            />
+            <Button type="submit" variant="outline">
+              {t("common.search")}
             </Button>
-          </Can>
-          {roles.includes("admin") && <CleanLogsDialog />}
-        </div>
-      </div>
-
-      {/* Filters */}
-      <div className="flex shrink-0 flex-wrap gap-2 rounded-lg border bg-card p-3"><form className="flex items-center gap-2" onSubmit={applySearch}>
-        <Input
-          placeholder={t("logPage.searchPlaceholder")}
-          value={keywordInput}
-          onChange={(e) => setKeywordInput(e.target.value)}
-          className="max-w-xs"
-        />
-        <Button type="submit" variant="secondary" size="sm">
-          {t("common.search")}
-        </Button>
-      </form>
-      <Select
-        value={successFilter}
-        onValueChange={(v) => { setSuccessFilter(v); setPage(1); }}
-      >
-        <SelectTrigger className="w-32">
-          <SelectValue placeholder={t("logPage.allResults")} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="0">{t("logPage.allResults")}</SelectItem>
-          <SelectItem value="1">{t("logPage.success")}</SelectItem>
-          <SelectItem value="2">{t("logPage.failure")}</SelectItem>
-        </SelectContent>
-      </Select>
-      <div className="flex items-center gap-1">
-        <Label className="text-sm text-muted-foreground whitespace-nowrap">{t("logPage.filterStartDate")}</Label>
-        <Input
-          type="date"
-          value={startDate}
-          onChange={(e) => { setStartDate(e.target.value); setPage(1); }}
-          className="w-36"
-        />
-      </div>
-      <div className="flex items-center gap-1">
-        <Label className="text-sm text-muted-foreground whitespace-nowrap">{t("logPage.filterEndDate")}</Label>
-        <Input
-          type="date"
-          value={endDate}
-          onChange={(e) => { setEndDate(e.target.value); setPage(1); }}
-          className="w-36"
-        />
-      </div></div>
-
-      <Card className="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
+          </form>
+          <Select
+            value={successFilter}
+            onValueChange={(v) => { setSuccessFilter(v); setPage(1); }}
+          >
+            <SelectTrigger className="max-w-full" aria-label={t("logPage.allResults")}>
+              <SelectValue placeholder={t("logPage.allResults")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">{t("logPage.allResults")}</SelectItem>
+              <SelectItem value="1">{t("logPage.success")}</SelectItem>
+              <SelectItem value="2">{t("logPage.failure")}</SelectItem>
+            </SelectContent>
+          </Select>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <Label htmlFor="log-start-date" className="text-sm text-muted-foreground">{t("logPage.filterStartDate")}</Label>
+            <Input
+              id="log-start-date"
+              type="date"
+              value={startDate}
+              onChange={(e) => { setStartDate(e.target.value); setPage(1); }}
+              className="w-36 max-w-full"
+            />
+          </div>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <Label htmlFor="log-end-date" className="text-sm text-muted-foreground">{t("logPage.filterEndDate")}</Label>
+            <Input
+              id="log-end-date"
+              type="date"
+              value={endDate}
+              onChange={(e) => { setEndDate(e.target.value); setPage(1); }}
+              className="w-36 max-w-full"
+            />
+          </div>
+          <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2 empty:hidden">
+            <Can code="login-log:export">
+              <Button variant="outline" onClick={() => void handleExport()}>
+                <DownloadIcon className="size-4" />
+                {t("common.export")}
+              </Button>
+            </Can>
+            {roles.includes("admin") && <CleanLogsDialog />}
+          </div>
+        </ListToolbar>
         <Table>
           <TableHeader>{table.getHeaderGroups().map((headerGroup) => (
             <TableRow key={headerGroup.id}>
@@ -288,7 +286,7 @@ function LoginLogsPage() {
             setPageSize(ps);
           }}
         />
-      </Card>
+      </ListPanel>
     </div>
   );
 }
@@ -314,7 +312,7 @@ function CleanLogsDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline">
+        <Button variant="danger-ghost">
           <Trash2Icon className="size-4" />
           {t("logPage.clean")}
         </Button>

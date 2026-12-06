@@ -8,7 +8,7 @@ import { toast } from "sonner";
 
 import { Can } from "@/components/can";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { ListPanel } from "@/components/list-panel";
 import {
   Dialog,
   DialogContent,
@@ -59,17 +59,17 @@ function ParamsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t("paramPage.title")}</h1>
+          <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("paramPage.title")}</h1>
           <p className="text-sm text-muted-foreground">{t("paramPage.subtitle")}</p>
         </div>
         <Can code="param:create">
           <ParamDialog mode="create" />
         </Can>
-      </div>
+      </header>
 
-      <Card className="flex min-h-0 flex-1 flex-col overflow-hidden py-0">
+      <ListPanel>
         <Table>
           <TableHeader><TableRow>
             <TableHead>{t("common.key")}</TableHead>
@@ -113,7 +113,7 @@ function ParamsPage() {
             )}
           </TableBody>
         </Table>
-      </Card>
+      </ListPanel>
     </div>
   );
 }
@@ -213,7 +213,7 @@ function DeleteParamDialog({ param }: { param: SysParam }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
+        <Button variant="danger-ghost" size="sm">
           {t("common.delete")}
         </Button>
       </DialogTrigger>

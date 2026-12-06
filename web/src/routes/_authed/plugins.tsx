@@ -8,7 +8,7 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { ListPanel } from "@/components/list-panel";
 import {
   Dialog,
   DialogContent,
@@ -140,10 +140,10 @@ function PluginsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">{t("pluginPage.title")}</h1>
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("pluginPage.title")}</h1>
         {canInstall && (
-          <div>
+          <>
             <input
               ref={fileRef}
               type="file"
@@ -155,11 +155,11 @@ function PluginsPage() {
               <UploadIcon className="size-4" />
               {t("pluginPage.upload")}
             </Button>
-          </div>
+          </>
         )}
-      </div>
+      </header>
 
-      <Card className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
+      <ListPanel>
         <Table>
           <TableHeader>
             <TableRow>
@@ -206,7 +206,7 @@ function PluginsPage() {
             )}
           </TableBody>
         </Table>
-      </Card>
+      </ListPanel>
 
       <Dialog open={uninstallTarget !== null} onOpenChange={(o) => !o && setUninstallTarget(null)}>
         <DialogContent>
@@ -294,9 +294,7 @@ function PluginRow({
               <Badge variant="destructive">{t("pluginPage.pendingRemoval")}</Badge>
             ) : (
               <>
-                <Badge variant={p.enabled ? "default" : "outline"}>
-                  {p.enabled ? t("pluginPage.on") : t("pluginPage.off")}
-                </Badge>
+                <Badge variant={p.enabled ? "success" : "outline"}>{p.enabled ? t("pluginPage.on") : t("pluginPage.off")}</Badge>
                 <Switch
                   checked={p.enabled}
                   disabled={!canManage || toggling}
@@ -304,13 +302,14 @@ function PluginRow({
                 />
                 {canInstall && (
                   <Button
-                    variant="ghost"
+                    variant="danger-ghost"
                     size="icon"
                     disabled={uninstalling}
                     onClick={onUninstall}
+                    aria-label={t("pluginPage.uninstall")}
                     title={t("pluginPage.uninstall")}
                   >
-                    <Trash2Icon className="size-4 text-destructive" />
+                    <Trash2Icon className="size-4" />
                   </Button>
                 )}
               </>
@@ -352,7 +351,7 @@ function DetailList({ label, items }: { label: string; items: string[] }) {
       ) : (
         <ul className="flex flex-col gap-0.5">
           {items.map((it) => (
-            <li key={it} className="font-mono text-xs text-muted-foreground">
+            <li key={it} className="font-mono text-sm text-muted-foreground wrap-anywhere">
               {it}
             </li>
           ))}

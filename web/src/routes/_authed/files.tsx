@@ -9,7 +9,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
-import { Card } from "@/components/ui/card";
+import { ListPanel, ListToolbar } from "@/components/list-panel";
 import {
   Dialog,
   DialogContent,
@@ -150,48 +150,45 @@ function FilesPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t("filePage.title")}</h1>
+          <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("filePage.title")}</h1>
           <p className="text-sm text-muted-foreground">{t("filePage.subtitle")}</p>
         </div>
-        <Button onClick={() => setUploadOpen(true)}>
-          <UploadIcon className="size-4" />
-          {t("filePage.upload")}
-        </Button>
-      </div>
+      </header>
 
-      <UploadDialog
-        open={uploadOpen}
-        onOpenChange={setUploadOpen}
-        onUploaded={() => void invalidate()}
-      />
-
-      <Card className="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0">
-        <div className="flex items-center justify-between gap-2 border-b bg-card px-4 py-3"><form className="flex items-center gap-2" onSubmit={applySearch}>
-          <div className="relative w-full max-w-xs">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder={t("filePage.searchPlaceholder")}
-              value={keywordInput}
-              onChange={(e) => setKeywordInput(e.target.value)}
-              className="pl-8"
-            />
-          </div>
-          <Button type="submit" variant="secondary">
-            {t("common.search")}
+      <ListPanel>
+        <ListToolbar>
+          <form className="me-auto flex min-w-0 flex-1 basis-52 items-center gap-2" onSubmit={applySearch}>
+            <div className="relative min-w-0 flex-1 sm:max-w-xs">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                aria-label={t("filePage.searchPlaceholder")}
+                placeholder={t("filePage.searchPlaceholder")}
+                value={keywordInput}
+                onChange={(e) => setKeywordInput(e.target.value)}
+                className="pl-8"
+              />
+            </div>
+            <Button type="submit" variant="outline">
+              {t("common.search")}
+            </Button>
+          </form>
+          <Tabs value={view} onValueChange={(v) => setView(v as View)}>
+            <TabsList>
+              <TabsTrigger value="list" aria-label={t("filePage.viewList")} title={t("filePage.viewList")}>
+                <ListIcon className="size-4" />
+              </TabsTrigger>
+              <TabsTrigger value="gallery" aria-label={t("filePage.viewGallery")} title={t("filePage.viewGallery")}>
+                <LayoutGridIcon className="size-4" />
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <Button onClick={() => setUploadOpen(true)}>
+            <UploadIcon className="size-4" />
+            {t("filePage.upload")}
           </Button>
-        </form>
-        <Tabs value={view} onValueChange={(v) => setView(v as View)}>
-          <TabsList>
-            <TabsTrigger value="list" aria-label={t("filePage.viewList")} title={t("filePage.viewList")}>
-              <ListIcon className="size-4" />
-            </TabsTrigger>
-            <TabsTrigger value="gallery" aria-label={t("filePage.viewGallery")} title={t("filePage.viewGallery")}>
-              <LayoutGridIcon className="size-4" />
-            </TabsTrigger>
-          </TabsList>
-        </Tabs></div>
+        </ListToolbar>
 
         {view === "list" ? (
           <ListView
@@ -220,8 +217,13 @@ function FilesPage() {
             setPageSize(ps);
           }}
         />
-      </Card>
+      </ListPanel>
 
+      <UploadDialog
+        open={uploadOpen}
+        onOpenChange={setUploadOpen}
+        onUploaded={() => void invalidate()}
+      />
       <PreviewDialog file={preview} onClose={() => setPreview(null)} />
     </div>
   );
@@ -303,14 +305,14 @@ function UploadDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("filePage.uploadTitle")}</DialogTitle>
           <DialogDescription>{t("filePage.uploadDialogDesc")}</DialogDescription>
         </DialogHeader>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
@@ -346,7 +348,7 @@ function UploadDialog({
             />
           </div>
 
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium">
               {files.length > 0
                 ? t("filePage.selectedFiles", { count: files.length })
@@ -370,14 +372,15 @@ function UploadDialog({
                     {formatSize(BigInt(f.size))}
                   </span>
                   {!uploading ? (
-                    <button
+                    <Button
                       type="button"
-                      className="shrink-0 text-muted-foreground hover:text-foreground"
+                      variant="ghost"
+                      size="icon-sm"
                       aria-label={t("filePage.removeFile")}
                       onClick={() => removeAt(i)}
                     >
                       <Trash2Icon className="size-4" />
-                    </button>
+                    </Button>
                   ) : null}
                 </li>
               ))}
@@ -523,10 +526,16 @@ function GalleryView({
     return <div className="p-8 text-center text-sm text-muted-foreground">{t("common.loading")}</div>;
   }
   if (files.length === 0) {
-    return <div className="min-h-0 flex-1 p-8 text-center text-sm text-muted-foreground">{t("common.noData")}</div>;
+    return <div className="p-8 text-center text-sm text-muted-foreground">{t("common.noData")}</div>;
   }
   return (
-    <div className="min-h-0 flex-1 overflow-auto grid grid-cols-2 gap-4 p-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+    <div
+      data-slot="list-gallery"
+      role="region"
+      aria-label={t("filePage.viewGallery")}
+      tabIndex={0}
+      className="grid min-h-0 min-w-0 flex-auto auto-rows-max grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))] gap-3 overflow-auto overscroll-contain p-3 sm:p-4"
+    >
       {files.map((f) => {
         const previewable = canPreview(f.contentType);
         return (
@@ -535,7 +544,8 @@ function GalleryView({
               type="button"
               disabled={!previewable}
               onClick={() => previewable && onPreview(f)}
-              className="relative flex aspect-square shrink-0 items-center justify-center overflow-hidden bg-muted/40 transition-colors enabled:hover:bg-muted disabled:cursor-default"
+              aria-label={f.name}
+              className="relative flex aspect-square shrink-0 items-center justify-center overflow-hidden bg-muted transition-colors focus-visible:z-10 focus-visible:-outline-offset-1 enabled:hover:bg-accent disabled:cursor-default"
             >
               {isImage(f.contentType) ? (
                 <img
@@ -552,13 +562,12 @@ function GalleryView({
               <span className="min-w-0 truncate text-xs font-medium" title={f.name}>
                 {f.name}
               </span>
-              <div className="flex items-center justify-between gap-1">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <VisibilityBadge value={f.visibility} t={t} />
                 <div className="flex shrink-0 items-center gap-0.5">
                   <Button
                     variant="ghost"
-                    size="sm"
-                    className="size-6 p-0 text-muted-foreground hover:text-foreground"
+                    size="icon-sm"
                     aria-label={t("filePage.download")}
                     title={t("filePage.download")}
                     onClick={() => void downloadFile(f).catch((err) => toast.error(errMsg(err, t("filePage.downloadFailed"))))}
@@ -616,17 +625,17 @@ function PreviewDialog({ file, onClose }: { file: ZerxFile | null; onClose: () =
 
   return (
     <Dialog open={file !== null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[85vh] overflow-hidden sm:max-w-3xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle className="truncate">{file?.name}</DialogTitle>
+          <DialogTitle className="wrap-anywhere">{file?.name}</DialogTitle>
           <DialogDescription>{file ? formatSize(file.size) : ""}</DialogDescription>
         </DialogHeader>
-        <div className="overflow-auto">
+        <div className="min-w-0">
           {file && isImage(file.contentType) && (
             <img
               src={file.url}
               alt={t("filePage.previewImageAlt")}
-              className="mx-auto max-h-[60vh] max-w-full rounded-md object-contain"
+              className="mx-auto max-h-[60dvh] max-w-full rounded-md object-contain"
             />
           )}
           {file && isText(file.contentType) && (
@@ -642,7 +651,7 @@ function PreviewDialog({ file, onClose }: { file: ZerxFile | null; onClose: () =
                 </p>
               )}
               {textState === "idle" && text !== null && (
-                <pre className="max-h-[60vh] overflow-auto rounded-md bg-muted p-4 font-mono text-xs whitespace-pre-wrap break-words">
+                <pre className="rounded-md bg-muted p-3 font-mono text-sm whitespace-pre-wrap wrap-anywhere sm:p-4">
                   {text}
                 </pre>
               )}
@@ -687,13 +696,9 @@ function DeleteFileDialog({ file, compact }: { file: ZerxFile; compact?: boolean
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button
-          variant="ghost"
-          size="sm"
-          className={
-            compact
-              ? "size-6 shrink-0 p-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              : "text-destructive hover:bg-destructive/10 hover:text-destructive"
-          }
+          variant="danger-ghost"
+          size={compact ? "icon-sm" : "sm"}
+          aria-label={compact ? t("common.delete") + " " + file.name : undefined}
         >
           {compact ? <Trash2Icon className="size-3.5" /> : t("common.delete")}
         </Button>

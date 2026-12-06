@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { Can } from "@/components/can";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { ListPanel, ListToolbar } from "@/components/list-panel";
 import {
   Dialog,
   DialogContent,
@@ -66,19 +66,21 @@ function DictsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t("dictPage.title")}</h1>
+          <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("dictPage.title")}</h1>
           <p className="text-sm text-muted-foreground">{t("dictPage.subtitle")}</p>
         </div>
-        <Can code="dict:create">
-          <DictDialog mode="create" onDone={invalidateDicts} />
-        </Can>
-      </div>
+      </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card className="flex min-h-0 flex-col overflow-hidden py-0">
-          <div className="border-b bg-muted px-4 py-2 text-sm font-medium">{t("dictPage.title")}</div>
+      <div className="grid min-h-0 flex-none grid-cols-1 items-start gap-4 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
+        <ListPanel className="max-h-[60dvh] lg:max-h-full">
+          <ListToolbar className="justify-between">
+            <h2 className="text-sm font-medium">{t("dictPage.types")}</h2>
+            <Can code="dict:create">
+              <DictDialog mode="create" onDone={invalidateDicts} />
+            </Can>
+          </ListToolbar>
           <Table>
             <TableHeader>
               <TableRow>
@@ -108,12 +110,18 @@ function DictsPage() {
                     onClick={() => setSelected(d)}
                     className={cn("cursor-pointer", selected?.id === d.id && "bg-accent")}
                   >
-                    <TableCell className="font-mono text-xs">{d.type}</TableCell>
+                    <TableCell className="font-mono text-xs">
+                      <button
+                        type="button"
+                        aria-pressed={selected?.id === d.id}
+                        className="min-h-6 rounded-sm text-primary underline-offset-4 hover:underline"
+                      >
+                        {d.type}
+                      </button>
+                    </TableCell>
                     <TableCell>{d.name}</TableCell>
                     <TableCell>
-                      <Badge variant={d.status ? "default" : "secondary"}>
-                        {d.status ? t("common.enabled") : t("common.disabled")}
-                      </Badge>
+                      <Badge variant={d.status ? "success" : "secondary"}>{d.status ? t("common.enabled") : t("common.disabled")}</Badge>
                     </TableCell>
                     <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-2">
@@ -130,23 +138,23 @@ function DictsPage() {
               )}
             </TableBody>
           </Table>
-        </Card>
+        </ListPanel>
 
-        <Card className="flex min-h-0 flex-col overflow-hidden py-0">
-          <div className="flex items-center justify-between border-b bg-muted px-4 py-2 text-sm font-medium">
-            {t("dictPage.items")}
-            {selected ? (
+        <ListPanel className="max-h-[60dvh] lg:max-h-full">
+          <ListToolbar className="justify-between">
+            <h2 className="text-sm font-medium">{t("dictPage.items")}</h2>
+            {selected && (
               <Can code="dict:update">
                 <DictItemDialog mode="create" dictId={selected.id} />
               </Can>
-            ) : null}
-          </div>
+            )}
+          </ListToolbar>
           {selected ? (
             <DictItemsTable dictId={selected.id} />
           ) : (
             <div className="p-8 text-center text-sm text-muted-foreground">{t("dictPage.selectDict")}</div>
           )}
-        </Card>
+        </ListPanel>
       </div>
     </div>
   );
@@ -188,9 +196,7 @@ function DictItemsTable({ dictId }: { dictId: bigint }) {
               <TableCell className="font-mono text-xs">{it.value}</TableCell>
               <TableCell>{it.sort}</TableCell>
               <TableCell>
-                <Badge variant={it.status ? "default" : "secondary"}>
-                  {it.status ? t("common.enabled") : t("common.disabled")}
-                </Badge>
+                <Badge variant={it.status ? "success" : "secondary"}>{it.status ? t("common.enabled") : t("common.disabled")}</Badge>
               </TableCell>
               <TableCell className="text-right">
                 <div className="flex justify-end gap-2">
@@ -303,7 +309,7 @@ function DeleteDictDialog({ dict, onDone }: { dict: Dict; onDone: () => void }) 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
+        <Button variant="danger-ghost" size="sm">
           {t("common.delete")}
         </Button>
       </DialogTrigger>
@@ -431,7 +437,7 @@ function DeleteDictItemDialog({ item, dictId }: { item: DictItem; dictId: bigint
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
+        <Button variant="danger-ghost" size="sm">
           {t("common.delete")}
         </Button>
       </DialogTrigger>
