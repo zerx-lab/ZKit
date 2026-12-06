@@ -205,7 +205,7 @@ function LoginPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <Input
                       id="captcha"
-                      className="flex-1 basis-28"
+                      wrapperClassName="flex-1 basis-28"
                       autoComplete="off"
                       placeholder={t("login.captchaPlaceholder")}
                       value={captchaCode}

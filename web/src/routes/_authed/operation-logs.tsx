@@ -116,6 +116,17 @@ function OperationLogsPage() {
   const logs = data?.logs ?? [];
   const total = data ? Number(data.total) : 0;
 
+  const resetFilters = () => {
+    setKeyword("");
+    setStatusFilter("");
+    setMethodFilter("");
+    setStartDate("");
+    setEndDate("");
+    setPage(1);
+  };
+
+  const hasFilters = !!(keyword || statusFilter || methodFilter || startDate || endDate);
+
   const handleExport = async () => {
     toast.info(t("logPage.exportToast"));
     const params = new URLSearchParams();
@@ -141,14 +152,17 @@ function OperationLogsPage() {
             placeholder={t("logPage.searchPlaceholder")}
             value={keyword}
             onChange={(e) => { setKeyword(e.target.value); setPage(1); }}
-            className="w-64 max-w-full"
+            onClear={resetFilters}
+            resetActive={hasFilters || page !== 1}
+            clearLabel={t("common.resetFilters")}
+            wrapperClassName="w-64 max-w-full"
           />
           <Select
-            value={statusFilter}
+            value={statusFilter || "_all"}
             onValueChange={(v) => { setStatusFilter(v === "_all" ? "" : v); setPage(1); }}
           >
             <SelectTrigger className="max-w-full" aria-label={t("logPage.allStatuses")}>
-              <SelectValue placeholder={t("logPage.allStatuses")} />
+              <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="_all">{t("logPage.allStatuses")}</SelectItem>
@@ -165,7 +179,7 @@ function OperationLogsPage() {
             placeholder={t("logPage.methodPlaceholder")}
             value={methodFilter}
             onChange={(e) => { setMethodFilter(e.target.value); setPage(1); }}
-            className="w-32 max-w-full"
+            wrapperClassName="w-32 max-w-full"
           />
           <DateRangePicker
             value={[startDate, endDate]}
@@ -294,13 +308,15 @@ function OperationLogRow({
 function CleanDialog() {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [days, setDays] = useState(30);
+  const [days, setDays] = useState("30");
+  const daysToKeep = Number(days);
+  const validDays = Number.isInteger(daysToKeep) && daysToKeep >= 1 && daysToKeep <= 2_147_483_647;
   const invalidate = useInvalidate();
   const mut = useMutation(cleanLogs);
 
   const handleClean = async () => {
     try {
-      const res = await mut.mutateAsync({ type: LogType.OPERATION, days });
+      const res = await mut.mutateAsync({ type: LogType.OPERATION, days: daysToKeep });
       toast.success(t("logPage.cleanedToast", { count: Number(res.removed) }));
       await invalidate();
       setOpen(false);
@@ -328,8 +344,10 @@ function CleanDialog() {
             id="days"
             type="number"
             min={1}
+            max={2_147_483_647}
+            required
             value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
+            onChange={(e) => setDays(e.target.value)}
           />
         </div>
         <DialogFooter>
@@ -338,7 +356,7 @@ function CleanDialog() {
           </Button>
           <Button
             variant="destructive"
-            disabled={mut.isPending}
+            disabled={mut.isPending || !validDays}
             onClick={() => void handleClean()}
           >
             {t("common.confirm")}

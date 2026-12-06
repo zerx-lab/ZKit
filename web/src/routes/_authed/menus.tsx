@@ -290,7 +290,7 @@ function MenusPage() {
       <ListPanel>
         <ListToolbar>
           <Input
-            className="w-64 max-w-full"
+            wrapperClassName="w-64 max-w-full"
             aria-label={t("menuPage.searchPlaceholder")}
             placeholder={t("menuPage.searchPlaceholder")}
             value={keyword}
@@ -477,7 +477,7 @@ function MenuDialog({ mode, menu, onDone }: { mode: "create" | "edit"; menu?: Me
   const [title, setTitle] = useState(menu?.title ?? "");
   const [component, setComponent] = useState(menu?.component ?? "");
   const [icon, setIcon] = useState(menu?.icon ?? "");
-  const [sort, setSort] = useState(menu?.sort ?? 0);
+  const [sortDraft, setSortDraft] = useState(String(menu?.sort ?? 0));
   const [hidden, setHidden] = useState(menu?.hidden ?? false);
 
   const submit = async () => {
@@ -489,7 +489,7 @@ function MenuDialog({ mode, menu, onDone }: { mode: "create" | "edit"; menu?: Me
         title,
         component,
         icon,
-        sort,
+        sort: Number(sortDraft),
         hidden,
       };
       if (mode === "create") {
@@ -534,7 +534,7 @@ function MenuDialog({ mode, menu, onDone }: { mode: "create" | "edit"; menu?: Me
           <Field label={t("menuPage.icon")} value={icon} onChange={setIcon} />
           <div className="flex flex-col gap-2">
             <Label htmlFor="sort">{t("common.sort")}</Label>
-            <Input id="sort" type="number" value={sort} onChange={(e) => setSort(Number(e.target.value))} />
+            <Input id="sort" type="number" value={sortDraft} onChange={(e) => setSortDraft(e.target.value)} />
           </div>
           <div className="flex items-center justify-between">
             <Label htmlFor="hidden">{t("menuPage.hidden")}</Label>

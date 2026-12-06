@@ -149,6 +149,11 @@ function FilesPage() {
     setKeyword(keywordInput.trim());
   };
 
+  const clearAppliedSearch = () => {
+    setKeyword("");
+    setPage(1);
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
       <PageHeader title={t("filePage.title")} description={t("filePage.subtitle")} />
@@ -157,12 +162,14 @@ function FilesPage() {
         <ListToolbar>
           <form className="me-auto flex min-w-0 flex-1 basis-52 items-center gap-2" onSubmit={applySearch}>
             <div className="relative min-w-0 flex-1 sm:max-w-xs">
-              <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 aria-label={t("filePage.searchPlaceholder")}
                 placeholder={t("filePage.searchPlaceholder")}
                 value={keywordInput}
                 onChange={(e) => setKeywordInput(e.target.value)}
+                onClear={clearAppliedSearch}
+                resetActive={!!keyword}
                 className="pl-8"
               />
             </div>

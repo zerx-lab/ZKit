@@ -142,10 +142,11 @@ function RoleDialog({ mode, role, onDone }: { mode: "create" | "edit"; role?: Ro
   const [code, setCode] = useState(role?.code ?? "");
   const [name, setName] = useState(role?.name ?? "");
   const [description, setDescription] = useState(role?.description ?? "");
-  const [sort, setSort] = useState(role?.sort ?? 0);
+  const [sortDraft, setSortDraft] = useState(String(role?.sort ?? 0));
 
   const submit = async () => {
     try {
+      const sort = Number(sortDraft);
       if (mode === "create") {
         await createMut.mutateAsync({ code, name, description, sort });
         toast.success(t("rolePage.createdToast"));
@@ -194,7 +195,7 @@ function RoleDialog({ mode, role, onDone }: { mode: "create" | "edit"; role?: Ro
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="sort">{t("common.sort")}</Label>
-            <Input id="sort" type="number" value={sort} onChange={(e) => setSort(Number(e.target.value))} />
+            <Input id="sort" type="number" value={sortDraft} onChange={(e) => setSortDraft(e.target.value)} />
           </div>
         </div>
         <DialogFooter>

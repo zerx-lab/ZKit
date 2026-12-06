@@ -354,7 +354,7 @@ function DictItemDialog({ mode, dictId, item }: { mode: "create" | "edit"; dictI
 
   const [label, setLabel] = useState(item?.label ?? "");
   const [value, setValue] = useState(item?.value ?? "");
-  const [sort, setSort] = useState(item?.sort ?? 0);
+  const [sortDraft, setSortDraft] = useState(String(item?.sort ?? 0));
   const [status, setStatus] = useState(item?.status ?? true);
 
   const invalidate = () =>
@@ -362,6 +362,7 @@ function DictItemDialog({ mode, dictId, item }: { mode: "create" | "edit"; dictI
 
   const submit = async () => {
     try {
+      const sort = Number(sortDraft);
       if (mode === "create") {
         await createMut.mutateAsync({ dictId, label, value, sort, status });
         toast.success(t("dictPage.itemCreatedToast"));
@@ -409,8 +410,8 @@ function DictItemDialog({ mode, dictId, item }: { mode: "create" | "edit"; dictI
             <Input
               id="sort"
               type="number"
-              value={sort}
-              onChange={(e) => setSort(Number(e.target.value))}
+              value={sortDraft}
+              onChange={(e) => setSortDraft(e.target.value)}
             />
           </div>
           <div className="flex items-center justify-between">

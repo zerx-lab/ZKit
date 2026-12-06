@@ -158,7 +158,7 @@ function SiteSettingsPage() {
                         placeholder={t("sitePage.logoPlaceholder")}
                         readOnly={identityReadOnly || uploading}
                         onChange={(e) => setIdentityDraft((draft) => ({ ...draft, logo: e.target.value }))}
-                        className="w-auto min-w-28 flex-1"
+                        wrapperClassName="w-auto min-w-28 flex-1"
                       />
                       {canUpdate && (
                         <>

@@ -3,7 +3,7 @@ import { createConnectQueryKey, useMutation, useQuery } from "@connectrpc/connec
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { DownloadIcon, TrashIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -107,10 +107,23 @@ function ErrorLogsPage() {
   const logs = data?.logs ?? [];
   const total = Number(data?.total ?? 0n);
 
-  const handleSearch = () => {
+  const handleSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     setKeyword(searchInput);
     setPage(1);
   };
+
+  const resetFilters = () => {
+    setSearchInput("");
+    setKeyword("");
+    setPage(1);
+    setStatusFilter("");
+    setMethodFilter("");
+    setStartDate("");
+    setEndDate("");
+  };
+
+  const hasFilters = !!(searchInput || keyword || statusFilter || methodFilter || startDate || endDate);
 
   const handleExport = async () => {
     toast.info(t("logPage.exportToast"));
@@ -132,24 +145,27 @@ function ErrorLogsPage() {
 
       <ListPanel>
         <ListToolbar>
-          <div className="flex w-64 max-w-full items-center gap-2">
+          <form className="flex w-64 max-w-full items-center gap-2" onSubmit={handleSearch}>
             <Input
               aria-label={t("logPage.searchPlaceholder")}
               placeholder={t("logPage.searchPlaceholder")}
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleSearch()}
+              onClear={resetFilters}
+              resetActive={hasFilters || page !== 1}
+              clearLabel={t("common.resetFilters")}
+              wrapperClassName="min-w-0 flex-1"
             />
-            <Button variant="outline" onClick={handleSearch}>
+            <Button type="submit" variant="outline">
               {t("common.search")}
             </Button>
-          </div>
+          </form>
           <Select
-            value={statusFilter}
+            value={statusFilter || "_all"}
             onValueChange={(v) => { setStatusFilter(v === "_all" ? "" : v); setPage(1); }}
           >
             <SelectTrigger className="max-w-full" aria-label={t("logPage.allStatuses")}>
-              <SelectValue placeholder={t("logPage.allStatuses")} />
+              <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="_all">{t("logPage.allStatuses")}</SelectItem>
@@ -165,7 +181,7 @@ function ErrorLogsPage() {
             placeholder={t("logPage.methodPlaceholder")}
             value={methodFilter}
             onChange={(e) => { setMethodFilter(e.target.value); setPage(1); }}
-            className="w-32 max-w-full"
+            wrapperClassName="w-32 max-w-full"
           />
           <DateRangePicker
             value={[startDate, endDate]}
@@ -261,13 +277,15 @@ function ErrorLogsPage() {
 function CleanLogsDialog() {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [days, setDays] = useState(30);
+  const [days, setDays] = useState("30");
+  const daysToKeep = Number(days);
+  const validDays = Number.isInteger(daysToKeep) && daysToKeep >= 1 && daysToKeep <= 2_147_483_647;
   const invalidate = useInvalidate();
   const mut = useMutation(cleanLogs);
 
   const handleClean = async () => {
     try {
-      const res = await mut.mutateAsync({ type: LogType.OPERATION, days });
+      const res = await mut.mutateAsync({ type: LogType.OPERATION, days: daysToKeep });
       toast.success(t("logPage.cleanedToast", { count: Number(res.removed) }));
       await invalidate();
       setOpen(false);
@@ -295,15 +313,17 @@ function CleanLogsDialog() {
             id="days-error"
             type="number"
             min={1}
+            max={2_147_483_647}
+            required
             value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
+            onChange={(e) => setDays(e.target.value)}
           />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>
             {t("common.cancel")}
           </Button>
-          <Button variant="destructive" disabled={mut.isPending} onClick={() => void handleClean()}>
+          <Button variant="destructive" disabled={mut.isPending || !validDays} onClick={() => void handleClean()}>
             {t("common.confirm")}
           </Button>
         </DialogFooter>

@@ -170,6 +170,17 @@ function LoginLogsPage() {
     setKeyword(keywordInput.trim());
   };
 
+  const resetFilters = () => {
+    setKeywordInput("");
+    setKeyword("");
+    setPage(1);
+    setSuccessFilter("0");
+    setStartDate("");
+    setEndDate("");
+  };
+
+  const hasFilters = !!(keywordInput || keyword || startDate || endDate || successFilter !== "0");
+
   const handleExport = async () => {
     toast.info(t("logPage.exportToast"));
     const params = new URLSearchParams();
@@ -195,6 +206,10 @@ function LoginLogsPage() {
               placeholder={t("logPage.searchPlaceholder")}
               value={keywordInput}
               onChange={(e) => setKeywordInput(e.target.value)}
+              onClear={resetFilters}
+              resetActive={hasFilters || page !== 1}
+              clearLabel={t("common.resetFilters")}
+              wrapperClassName="min-w-0 flex-1"
             />
             <Button type="submit" variant="outline">
               {t("common.search")}
@@ -284,13 +299,15 @@ function LoginLogsPage() {
 function CleanLogsDialog() {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [days, setDays] = useState(30);
+  const [days, setDays] = useState("30");
+  const daysToKeep = Number(days);
+  const validDays = Number.isInteger(daysToKeep) && daysToKeep >= 1 && daysToKeep <= 2_147_483_647;
   const invalidate = useInvalidate();
   const mut = useMutation(cleanLogs);
 
   const handleClean = async () => {
     try {
-      const res = await mut.mutateAsync({ type: LogType.LOGIN, days });
+      const res = await mut.mutateAsync({ type: LogType.LOGIN, days: daysToKeep });
       toast.success(t("logPage.cleanedToast", { count: Number(res.removed) }));
       await invalidate();
       setOpen(false);
@@ -318,15 +335,17 @@ function CleanLogsDialog() {
             id="days-login"
             type="number"
             min={1}
+            max={2_147_483_647}
+            required
             value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
+            onChange={(e) => setDays(e.target.value)}
           />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>
             {t("common.cancel")}
           </Button>
-          <Button variant="destructive" disabled={mut.isPending} onClick={() => void handleClean()}>
+          <Button variant="destructive" disabled={mut.isPending || !validDays} onClick={() => void handleClean()}>
             {t("common.confirm")}
           </Button>
         </DialogFooter>

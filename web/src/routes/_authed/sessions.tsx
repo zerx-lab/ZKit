@@ -126,8 +126,7 @@ function SessionsPage() {
     setAppliedUserId(id);
   }
 
-  function resetFilter(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function resetFilter() {
     setUserIdInput("");
     setInvalidUserId(false);
     setAppliedUserId(0n);
@@ -152,7 +151,7 @@ function SessionsPage() {
       <ListPanel>
         <ListToolbar className="items-start justify-between">
           {canFilter && (
-            <form role="search" aria-label={t("sessionPage.filterTitle")} noValidate onSubmit={applyFilter} onReset={resetFilter} className="min-w-0">
+            <form role="search" aria-label={t("sessionPage.filterTitle")} noValidate onSubmit={applyFilter} className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                     <Label htmlFor={filterId}>{t("sessionPage.userIdLabel")}</Label>
                     <Input
@@ -172,11 +171,12 @@ function SessionsPage() {
                         setUserIdInput(event.target.value);
                         setInvalidUserId(false);
                       }}
-                      className="w-44 max-w-full"
+                      onClear={resetFilter}
+                      resetActive={appliedUserId !== 0n}
+                      wrapperClassName="w-44 max-w-full"
                       placeholder={t("sessionPage.mySessions")}
                     />
                   <Button type="submit" variant="outline">{t("sessionPage.apply")}</Button>
-                  <Button type="reset" variant="ghost">{t("sessionPage.reset")}</Button>
                 </div>
                 <p id={`${filterId}-help`} className="sr-only">{t("sessionPage.filterHint")}</p>
                 {invalidUserId && <p id={`${filterId}-error`} role="alert" className="mt-1 text-sm text-destructive">{t("sessionPage.invalidUserId")}</p>}

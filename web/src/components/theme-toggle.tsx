@@ -108,7 +108,8 @@ export function ThemeToggle() {
               aria-describedby={invalid ? `${id}-error` : undefined}
               autoCapitalize="off"
               spellCheck={false}
-              className="flex-1 basis-24 font-mono"
+              wrapperClassName="flex-1 basis-24"
+              className="font-mono"
               value={draft ?? accent}
               onChange={(event) => {
                 setDraft(event.currentTarget.value);

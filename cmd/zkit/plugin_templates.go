@@ -417,7 +417,7 @@ export default function {{.Pascal}}() {
             onChange={(e) => setKeyword(e.target.value)}
             aria-label={t("common.search")}
             placeholder={t("common.search")}
-            className="max-w-xs"
+            wrapperClassName="max-w-xs"
           />
         </ListToolbar>
         <Table>

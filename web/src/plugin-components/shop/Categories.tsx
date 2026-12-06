@@ -93,7 +93,7 @@ export default function Categories() {
                 onChange={(e) => setName(e.target.value)}
                 aria-label={t("plg.shop.name")}
                 placeholder={t("plg.shop.name")}
-                className="min-w-0 max-w-xs flex-1 basis-40"
+                wrapperClassName="max-w-xs flex-1 basis-40"
               />
               <Button type="submit" disabled={create.isPending}>
                 {t("common.add")}

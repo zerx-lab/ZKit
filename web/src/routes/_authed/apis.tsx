@@ -153,12 +153,18 @@ function ApisPage() {
       <ListPanel>
         <ListToolbar>
           <Input
-            className="w-64 max-w-full"
+            wrapperClassName="w-64 max-w-full"
             aria-label={t("apiPage.searchPlaceholder")}
             placeholder={t("apiPage.searchPlaceholder")}
             value={keyword}
             onChange={(e) => {
               setKeyword(e.target.value);
+              resetPage();
+            }}
+            resetActive={groupFilter !== ALL_GROUPS}
+            clearLabel={t("common.resetFilters")}
+            onClear={() => {
+              setGroupFilter(ALL_GROUPS);
               resetPage();
             }}
           />

@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, MoreHorizontalIcon } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
@@ -59,6 +59,7 @@ export function Pagination({
   className,
 }: PaginationProps) {
   const { t } = useI18n();
+  const jumpId = useId();
   const [jump, setJump] = useState("");
 
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -156,9 +157,15 @@ export function Pagination({
           </SelectContent>
         </Select>
 
-        <label className="flex items-center gap-2 text-sm leading-5 whitespace-nowrap text-muted-foreground">
-          <span>{t("common.jumpTo")}</span>
+        <div
+          className="flex items-center gap-2 text-sm leading-5 whitespace-nowrap text-muted-foreground"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) commitJump();
+          }}
+        >
+          <label htmlFor={jumpId}>{t("common.jumpTo")}</label>
           <Input
+            id={jumpId}
             type="number"
             inputMode="numeric"
             min={1}
@@ -166,12 +173,11 @@ export function Pagination({
             value={jump}
             onChange={(e) => setJump(e.target.value)}
             onKeyDown={onJumpKey}
-            onBlur={commitJump}
-            aria-label={t("common.jumpTo")}
-            className="min-h-7 w-14 px-2 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            wrapperClassName="w-20"
+            className="min-h-7 px-2 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
           <span>{t("common.jumpUnit")}</span>
-        </label>
+        </div>
       </nav>
     </div>
   );

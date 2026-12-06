@@ -55,6 +55,17 @@ describe("Pagination", () => {
     expect(input.value).toBe("");
   });
 
+  it("clears a jump draft without navigating when focus moves to its clear button", () => {
+    const onChange = setup(1);
+    const input = screen.getByRole("spinbutton");
+    fireEvent.change(input, { target: { value: "12" } });
+    const clear = screen.getByRole("button", { name: /清空输入|clear input/i });
+    fireEvent.blur(input, { relatedTarget: clear });
+    fireEvent.click(clear);
+    expect(input).toHaveValue(null);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("does not emit when the target equals the current page", () => {
     const onChange = setup(1);
     fireEvent.click(screen.getByRole("button", { name: "1" }));

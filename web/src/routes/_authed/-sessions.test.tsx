@@ -93,12 +93,25 @@ it("filters as admin without losing uint64 precision and resets to the caller", 
   }
   expect(requested).toEqual([0n, max]);
 
-  fireEvent.click(filter.getByRole("button", { name: "Reset" }));
+  const clear = filter.getByRole("button", { name: "Clear input" });
+  expect(id.parentElement).toContainElement(clear);
+  expect(filter.queryByRole("button", { name: "Reset filters" })).not.toBeInTheDocument();
+  fireEvent.click(clear);
   expect(id).toHaveValue("");
   expect(id).toBeValid();
   expect(screen.getByText("My sessions")).toBeVisible();
   expect(await screen.findByText(current.ip)).toBeVisible();
   await waitFor(() => expect(requested).toEqual([0n, max, 0n]));
+
+  fireEvent.change(id, { target: { value: String(max) } });
+  fireEvent.click(apply);
+  await screen.findByText(other.ip);
+  fireEvent.change(id, { target: { value: "" } });
+  expect(screen.getByText(`Sessions for user ${max}`)).toBeVisible();
+  fireEvent.click(filter.getByRole("button", { name: "Clear input" }));
+  expect(id).toHaveValue("");
+  expect(await screen.findByText(current.ip)).toBeVisible();
+  expect(screen.getByText("My sessions")).toBeVisible();
 
   fireEvent.change(id, { target: { value: String(max) } });
   fireEvent.click(apply);

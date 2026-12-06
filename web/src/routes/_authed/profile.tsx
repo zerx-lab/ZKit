@@ -146,7 +146,7 @@ function ProfileForm({ user }: { user: { nickname: string; avatar: string; phone
                 onChange={(e) => setAvatarUrl(e.target.value)}
                 placeholder="https://…"
                 readOnly={uploading}
-                className="w-auto min-w-28 flex-1"
+                wrapperClassName="w-auto min-w-28 flex-1"
               />
               <Button type="button" variant="outline" disabled={uploading} onClick={() => avatarInput.current?.click()}>
                 {uploading ? t("filePage.uploading") : t("profile.avatarUpload")}
@@ -462,7 +462,7 @@ function TwoFactorSection({ totpEnabled }: { totpEnabled: boolean }) {
                 placeholder="123456"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                className="max-w-48"
+                wrapperClassName="max-w-48"
               />
               <Button
                 size="sm"

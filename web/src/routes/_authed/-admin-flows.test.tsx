@@ -10,6 +10,7 @@ import { expect, it, vi } from "vitest";
 import { ApiService } from "@/gen/zerx/v1/api_pb";
 import { AuthService } from "@/gen/zerx/v1/auth_pb";
 import { DictService } from "@/gen/zerx/v1/dict_pb";
+import { FileService } from "@/gen/zerx/v1/file_pb";
 import { MenuService } from "@/gen/zerx/v1/menu_pb";
 import { getRolePermissions } from "@/gen/zerx/v1/role-RoleService_connectquery";
 import { RoleService, type SetRolePermissionsRequest } from "@/gen/zerx/v1/role_pb";
@@ -17,7 +18,9 @@ import { UserService } from "@/gen/zerx/v1/user_pb";
 import { I18nProvider } from "@/lib/i18n";
 import { PermissionProvider } from "@/lib/permissions";
 
+import { Route as ApisRoute } from "./apis";
 import { Route as DictsRoute } from "./dicts";
+import { Route as FilesRoute } from "./files";
 import { Route as RolesRoute } from "./roles";
 import { Route as UsersRoute } from "./users";
 
@@ -39,6 +42,8 @@ function renderAdminPage(page: ReactNode, register: (router: ConnectRouter) => v
   return queryClient;
 }
 
+const ApisPage = ApisRoute.options.component!;
+const FilesPage = FilesRoute.options.component!;
 const RolesPage = RolesRoute.options.component!;
 const DictsPage = DictsRoute.options.component!;
 const UsersPage = UsersRoute.options.component!;
@@ -232,6 +237,105 @@ it("clears deleted dictionary details before the list refresh and preserves an u
   } finally {
     refreshList.dispatchEvent(new Event("finish"));
   }
+});
+
+it.each([
+  { name: "a pending draft", draft: "unsubmitted" },
+  { name: "an empty draft", draft: "" },
+])("clears the applied users search with $name and returns to page one", async ({ draft }) => {
+  const users = [
+    { id: 100n, name: "Outside team", email: "outside@example.test" },
+    ...Array.from({ length: 11 }, (_, index) => ({
+      id: BigInt(index + 1), name: `Team member ${index + 1}`, email: `member${index + 1}@example.test`,
+    })),
+  ];
+  renderAdminPage(<UsersPage />, (router) => {
+    router.rpc(UserService.method.listUsers, ({ keyword, page }) => {
+      const matching = users.filter((user) => user.name.includes(keyword));
+      const pageSize = page?.pageSize ?? 10;
+      const start = ((page?.page ?? 1) - 1) * pageSize;
+      return { total: BigInt(matching.length), users: matching.slice(start, start + pageSize) };
+    });
+    router.rpc(RoleService.method.listRoles, () => ({ roles: [] }));
+  });
+
+  await screen.findByRole("cell", { name: "outside@example.test" });
+  const search = screen.getByRole("textbox", { name: "Search by name…" });
+  fireEvent.change(search, { target: { value: "Team member" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  await screen.findByText("11 total");
+
+  const pagination = within(screen.getByRole("navigation", { name: "pagination" }));
+  fireEvent.click(pagination.getByRole("button", { name: "2" }));
+  const secondPageUser = await screen.findByRole("cell", { name: "member11@example.test" });
+  fireEvent.change(search, { target: { value: draft } });
+  expect(secondPageUser).toBeVisible();
+  expect(pagination.getByRole("button", { name: "2" })).toHaveAttribute("aria-current", "page");
+
+  const clear = screen.getByRole("button", { name: "Clear input" });
+  expect(search.parentElement).toContainElement(clear);
+  expect(screen.queryByRole("button", { name: "Reset filters" })).not.toBeInTheDocument();
+  fireEvent.click(clear);
+
+  expect(search).toHaveValue("");
+  expect(await screen.findByRole("cell", { name: "outside@example.test" })).toBeVisible();
+  expect(pagination.getByRole("button", { name: "1" })).toHaveAttribute("aria-current", "page");
+  expect(clear).not.toBeInTheDocument();
+});
+
+it("clears the applied files search with an empty draft", async () => {
+  renderAdminPage(<FilesPage />, (router) => {
+    router.rpc(FileService.method.listFiles, ({ keyword }) => {
+      const files = [
+        { id: 1n, name: "report.pdf" },
+        { id: 2n, name: "photo.jpg" },
+      ].filter((file) => file.name.includes(keyword));
+      return { files, total: BigInt(files.length) };
+    });
+  });
+
+  const search = screen.getByRole("textbox", { name: "Search by name…" });
+  await screen.findByRole("cell", { name: "photo.jpg" });
+  fireEvent.change(search, { target: { value: "report" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  await waitFor(() => expect(screen.queryByRole("cell", { name: "photo.jpg" })).not.toBeInTheDocument());
+  expect(await screen.findByRole("cell", { name: "report.pdf" })).toBeVisible();
+  fireEvent.change(search, { target: { value: "" } });
+  expect(screen.queryByRole("cell", { name: "photo.jpg" })).not.toBeInTheDocument();
+
+  const clear = screen.getByRole("button", { name: "Clear input" });
+  expect(search.parentElement).toContainElement(clear);
+  expect(screen.queryByRole("button", { name: "Reset filters" })).not.toBeInTheDocument();
+  fireEvent.click(clear);
+
+  expect(await screen.findByRole("cell", { name: "photo.jpg" })).toBeVisible();
+  expect(clear).not.toBeInTheDocument();
+});
+
+it.each(["", "reports"])("resets the API group and keyword (%j) from the search field", async (keyword) => {
+  renderAdminPage(<ApisPage />, (router) => {
+    router.rpc(ApiService.method.listApis, () => ({
+      apis: [...apiCatalog.apis, { id: 2n, procedure: "/users/List", method: "List", group: "Users" }],
+    }));
+  });
+
+  const search = screen.getByRole("textbox", { name: "Search procedure / method / description" });
+  const group = screen.getByRole("combobox", { name: "Group" });
+  await screen.findByRole("cell", { name: "/users/List" });
+  fireEvent.keyDown(group, { key: "r" });
+  expect(group).toHaveTextContent("Reports");
+  expect(screen.queryByRole("cell", { name: "/users/List" })).not.toBeInTheDocument();
+  fireEvent.change(search, { target: { value: keyword } });
+
+  const clear = screen.getByRole("button", { name: "Reset filters" });
+  expect(search.parentElement).toContainElement(clear);
+  expect(screen.queryByRole("button", { name: "Clear input" })).not.toBeInTheDocument();
+  fireEvent.click(clear);
+
+  expect(search).toHaveValue("");
+  expect(group).toHaveTextContent("All groups");
+  expect(screen.getByRole("cell", { name: "/users/List" })).toBeVisible();
+  expect(clear).not.toBeInTheDocument();
 });
 
 it("moves to the last valid filtered user page only when deletion invalidates the current page", async () => {

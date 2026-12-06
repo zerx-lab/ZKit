@@ -89,7 +89,7 @@ export default function Products() {
             onChange={(e) => setKeyword(e.target.value)}
             aria-label={t("plg.shop.searchProducts")}
             placeholder={t("plg.shop.searchProducts")}
-            className="min-w-0 max-w-xs flex-1 basis-40"
+            wrapperClassName="min-w-0 max-w-xs flex-1 basis-40"
           />
           {can("plg_shop_product:create") && (
             <Button onClick={() => setCreating(true)}>{t("plg.shop.add")}</Button>
