@@ -2,8 +2,8 @@
 // @generated from file zerx/v1/site.proto (package zerx.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../buf/validate/validate_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zerx/v1/site.proto.
  */
 export const file_zerx_v1_site: GenFile = /*@__PURE__*/
-  fileDesc("ChJ6ZXJ4L3YxL3NpdGUucHJvdG8SB3plcngudjEikwEKDFNpdGVTZXR0aW5ncxIMCgRuYW1lGAEgASgJEgwKBGxvZ28YAiABKAkSDgoGZG9tYWluGAMgASgJEhgKEHJlZ2lzdGVyX2VuYWJsZWQYBCABKAgSFQoNcmVnaXN0ZXJfb3BlbhgFIAEoCBImChVyZWdpc3Rlcl9kZWZhdWx0X3JvbGUYBiABKAlCB7pIBHICGEAiGAoWR2V0U2l0ZVNldHRpbmdzUmVxdWVzdCKnAQoZVXBkYXRlU2l0ZVNldHRpbmdzUmVxdWVzdBIWCgRuYW1lGAEgASgJQgi6SAVyAxiAARIWCgRsb2dvGAIgASgJQgi6SAVyAxiABBIYCgZkb21haW4YAyABKAlCCLpIBXIDGIACEhgKEHJlZ2lzdGVyX2VuYWJsZWQYBCABKAgSJgoVcmVnaXN0ZXJfZGVmYXVsdF9yb2xlGAUgASgJQge6SARyAhhAMrEBChNTaXRlU2V0dGluZ3NTZXJ2aWNlEkkKD0dldFNpdGVTZXR0aW5ncxIfLnplcngudjEuR2V0U2l0ZVNldHRpbmdzUmVxdWVzdBoVLnplcngudjEuU2l0ZVNldHRpbmdzEk8KElVwZGF0ZVNpdGVTZXR0aW5ncxIiLnplcngudjEuVXBkYXRlU2l0ZVNldHRpbmdzUmVxdWVzdBoVLnplcngudjEuU2l0ZVNldHRpbmdzQjBaLmdpdGh1Yi5jb20vemVyeC1sYWIvemtpdC9nZW4vZ28vemVyeC92MTt6ZXJ4djFiBnByb3RvMw", [file_buf_validate_validate]);
+  fileDesc("ChJ6ZXJ4L3YxL3NpdGUucHJvdG8SB3plcngudjEikwEKDFNpdGVTZXR0aW5ncxIMCgRuYW1lGAEgASgJEgwKBGxvZ28YAiABKAkSDgoGZG9tYWluGAMgASgJEhgKEHJlZ2lzdGVyX2VuYWJsZWQYBCABKAgSFQoNcmVnaXN0ZXJfb3BlbhgFIAEoCBImChVyZWdpc3Rlcl9kZWZhdWx0X3JvbGUYBiABKAlCB7pIBHICGEAiGAoWR2V0U2l0ZVNldHRpbmdzUmVxdWVzdCLiAQoZVXBkYXRlU2l0ZVNldHRpbmdzUmVxdWVzdBIWCgRuYW1lGAEgASgJQgi6SAVyAxiAARIWCgRsb2dvGAIgASgJQgi6SAVyAxiABBIYCgZkb21haW4YAyABKAlCCLpIBXIDGIACEhgKEHJlZ2lzdGVyX2VuYWJsZWQYBCABKAgSJgoVcmVnaXN0ZXJfZGVmYXVsdF9yb2xlGAUgASgJQge6SARyAhhAEjkKBXNjb3BlGAYgASgOMiAuemVyeC52MS5TaXRlU2V0dGluZ3NVcGRhdGVTY29wZUIIukgFggECEAEqmwEKF1NpdGVTZXR0aW5nc1VwZGF0ZVNjb3BlEioKJlNJVEVfU0VUVElOR1NfVVBEQVRFX1NDT1BFX1VOU1BFQ0lGSUVEEAASJwojU0lURV9TRVRUSU5HU19VUERBVEVfU0NPUEVfSURFTlRJVFkQARIrCidTSVRFX1NFVFRJTkdTX1VQREFURV9TQ09QRV9SRUdJU1RSQVRJT04QAjKxAQoTU2l0ZVNldHRpbmdzU2VydmljZRJJCg9HZXRTaXRlU2V0dGluZ3MSHy56ZXJ4LnYxLkdldFNpdGVTZXR0aW5nc1JlcXVlc3QaFS56ZXJ4LnYxLlNpdGVTZXR0aW5ncxJPChJVcGRhdGVTaXRlU2V0dGluZ3MSIi56ZXJ4LnYxLlVwZGF0ZVNpdGVTZXR0aW5nc1JlcXVlc3QaFS56ZXJ4LnYxLlNpdGVTZXR0aW5nc0IwWi5naXRodWIuY29tL3plcngtbGFiL3praXQvZ2VuL2dvL3plcngvdjE7emVyeHYxYgZwcm90bzM", [file_buf_validate_validate]);
 
 /**
  * @generated from message zerx.v1.SiteSettings
@@ -40,7 +40,7 @@ export type SiteSettings = Message<"zerx.v1.SiteSettings"> & {
   registerEnabled: boolean;
 
   /**
-   * Computed: register_enabled || the user table is empty (first-admin bootstrap).
+   * Computed from registration policy and whether first-admin bootstrap is available.
    *
    * @generated from field: bool register_open = 5;
    */
@@ -102,6 +102,13 @@ export type UpdateSiteSettingsRequest = Message<"zerx.v1.UpdateSiteSettingsReque
    * @generated from field: string register_default_role = 5;
    */
   registerDefaultRole: string;
+
+  /**
+   * Limit writes to one settings section. Omit to replace both sections.
+   *
+   * @generated from field: zerx.v1.SiteSettingsUpdateScope scope = 6;
+   */
+  scope: SiteSettingsUpdateScope;
 };
 
 /**
@@ -110,6 +117,34 @@ export type UpdateSiteSettingsRequest = Message<"zerx.v1.UpdateSiteSettingsReque
  */
 export const UpdateSiteSettingsRequestSchema: GenMessage<UpdateSiteSettingsRequest> = /*@__PURE__*/
   messageDesc(file_zerx_v1_site, 2);
+
+/**
+ * @generated from enum zerx.v1.SiteSettingsUpdateScope
+ */
+export enum SiteSettingsUpdateScope {
+  /**
+   * Legacy behavior: replace both sections.
+   *
+   * @generated from enum value: SITE_SETTINGS_UPDATE_SCOPE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: SITE_SETTINGS_UPDATE_SCOPE_IDENTITY = 1;
+   */
+  IDENTITY = 1,
+
+  /**
+   * @generated from enum value: SITE_SETTINGS_UPDATE_SCOPE_REGISTRATION = 2;
+   */
+  REGISTRATION = 2,
+}
+
+/**
+ * Describes the enum zerx.v1.SiteSettingsUpdateScope.
+ */
+export const SiteSettingsUpdateScopeSchema: GenEnum<SiteSettingsUpdateScope> = /*@__PURE__*/
+  enumDesc(file_zerx_v1_site, 0);
 
 /**
  * SiteSettingsService manages site-wide presentation settings (name, logo,

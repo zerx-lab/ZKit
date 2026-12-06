@@ -10,6 +10,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net/url"
 	"strconv"
@@ -129,6 +130,35 @@ func (m *Media) NormalizeStored(value string) string {
 	return m.toKey(value)
 }
 
+// AvatarReference distinguishes managed object keys from external avatar URLs.
+// An absolute URL to the configured storage still requires object authorization.
+func (m *Media) AvatarReference(value string) (keyOrURL string, managed bool, err error) {
+	u, err := url.Parse(value)
+	if err != nil || u.User != nil {
+		return "", false, errors.New("invalid avatar URL")
+	}
+	if !u.IsAbs() && u.Host == "" {
+		return m.toKey(value), true, nil
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return "", false, errors.New("avatar URL must use HTTP or HTTPS")
+	}
+	if s3, ok := m.store.(*storage.S3); ok {
+		if key, found := s3.ObjectKey(u); found {
+			return key, true, nil
+		}
+	}
+	if m.signKey != nil {
+		if base, parseErr := url.Parse(m.publicPrefix); parseErr == nil &&
+			base.Scheme == u.Scheme && strings.EqualFold(base.Host, u.Host) {
+			if key, found := strings.CutPrefix(u.Path, strings.TrimSuffix(base.Path, "/")+"/"); found {
+				return key, true, nil
+			}
+		}
+	}
+	return value, false, nil
+}
+
 // Open streams a blob by key (passthrough to the underlying store).
 func (m *Media) Open(ctx context.Context, key string) (io.ReadSeekCloser, time.Time, error) {
 	return m.store.Open(ctx, key)
@@ -145,5 +175,6 @@ func (m *Media) toKey(value string) string {
 }
 
 func isExternal(v string) bool {
-	return strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://")
+	scheme, _, ok := strings.Cut(v, "://")
+	return ok && (strings.EqualFold(scheme, "http") || strings.EqualFold(scheme, "https"))
 }

@@ -5,50 +5,11 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	casbinlib "github.com/casbin/casbin/v3"
-	casbinmodel "github.com/casbin/casbin/v3/model"
-	gormadapter "github.com/casbin/gorm-adapter/v3"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
+
+	"github.com/zerx-lab/zkit/internal/casbin"
 )
-
-// newTestEnforcer builds an in-memory Casbin enforcer for tests.
-func newTestEnforcer(t *testing.T) *casbinlib.SyncedCachedEnforcer {
-	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared&_test_casbin="+t.Name()), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	adapter, err := gormadapter.NewAdapterByDB(db)
-	if err != nil {
-		t.Fatalf("casbin adapter: %v", err)
-	}
-	const modelText = `
-[request_definition]
-r = sub, obj
-
-[policy_definition]
-p = sub, obj
-
-[policy_effect]
-e = some(where (p.eft == allow))
-
-[matchers]
-m = r.sub == p.sub && r.obj == p.obj
-`
-	m, err := casbinmodel.NewModelFromString(modelText)
-	if err != nil {
-		t.Fatalf("casbin model: %v", err)
-	}
-	e, err := casbinlib.NewSyncedCachedEnforcer(m, adapter)
-	if err != nil {
-		t.Fatalf("casbin enforcer: %v", err)
-	}
-	if err := e.LoadPolicy(); err != nil {
-		t.Fatalf("casbin load: %v", err)
-	}
-	return e
-}
 
 // stubRequest is a minimal connect.AnyRequest for interceptor testing.
 type stubRequest struct {
@@ -61,10 +22,23 @@ func (s stubRequest) Spec() connect.Spec { return connect.Spec{Procedure: s.proc
 func TestCasbinInterceptorMultiRole(t *testing.T) {
 	const proc = "/zerx.v1.UserService/ListUsers"
 
-	e := newTestEnforcer(t)
-	// Grant proc to "editor" only.
-	if _, err := e.AddPolicy("editor", proc); err != nil {
-		t.Fatalf("AddPolicy: %v", err)
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	e, err := casbin.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := casbin.UpdatePolicies(t.Context(), db, func(tx *gorm.DB) error {
+		return casbin.SetRoleProcedures(tx, "editor", []string{proc})
+	}); err != nil {
+		t.Fatal(err)
 	}
 
 	public := map[string]bool{}

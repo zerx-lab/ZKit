@@ -3,18 +3,21 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 
 	"buf.build/go/protovalidate"
-	casbin "github.com/casbin/casbin/v3"
 	"github.com/xuri/excelize/v2"
 	"gorm.io/gorm"
 
 	zerxv1 "github.com/zerx-lab/zkit/gen/go/zerx/v1"
 	"github.com/zerx-lab/zkit/gen/go/zerx/v1/zerxv1connect"
+	"github.com/zerx-lab/zkit/internal/accounts"
 	"github.com/zerx-lab/zkit/internal/auth"
+	"github.com/zerx-lab/zkit/internal/casbin"
 	"github.com/zerx-lab/zkit/internal/model"
 )
 
@@ -29,7 +32,7 @@ type importSummary struct {
 }
 
 // importUsersTemplateHandler returns an .xlsx template for user import.
-func importUsersTemplateHandler(issuer *auth.Issuer, enforcer *casbin.SyncedCachedEnforcer) http.HandlerFunc {
+func importUsersTemplateHandler(issuer *auth.Issuer, enforcer *casbin.Enforcer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := authorizeHTTP(w, r, issuer, enforcer, zerxv1connect.UserServiceCreateUserProcedure); !ok {
 			return
@@ -46,15 +49,19 @@ func importUsersTemplateHandler(issuer *auth.Issuer, enforcer *casbin.SyncedCach
 
 // importUsersHandler bulk-creates users from an uploaded .xlsx. Each row is
 // validated independently; failures are reported per-row without aborting.
-func importUsersHandler(issuer *auth.Issuer, enforcer *casbin.SyncedCachedEnforcer, db *gorm.DB, policy *auth.Policy) http.HandlerFunc {
+func importUsersHandler(issuer *auth.Issuer, enforcer *casbin.Enforcer, db *gorm.DB, policy *auth.Policy, opLog *opLogWriter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if _, ok := authorizeHTTP(w, r, issuer, enforcer, zerxv1connect.UserServiceCreateUserProcedure); !ok {
+		claims, ok := authorizeHTTP(w, r, issuer, enforcer, zerxv1connect.UserServiceCreateUserProcedure)
+		if !ok {
 			return
 		}
+		aw, finish := opLog.httpWrite(w, r, claims.UserID, "ImportUsers")
+		w = aw
+		defer finish()
 		r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
 		if err := r.ParseMultipartForm(maxUploadBytes); err != nil {
 			http.Error(w, "invalid form", http.StatusBadRequest)
@@ -103,19 +110,21 @@ func importUsersHandler(issuer *auth.Issuer, enforcer *casbin.SyncedCachedEnforc
 			nickname := at(row, 4)
 			phone := at(row, 5)
 
-			if reason := importOne(ctx, db, policy, validRoles, email, name, password, rolesRaw, nickname, phone); reason != "" {
+			if reason := importOne(ctx, db, policy, claims, validRoles, email, name, password, rolesRaw, nickname, phone); reason != "" {
 				summary.Failed = append(summary.Failed, importRowError{Row: i + 1, Reason: reason})
 				continue
 			}
 			summary.Created++
 		}
 
+		aw.detail = fmt.Sprintf(`{"created":%d,"failed":%d}`, summary.Created, len(summary.Failed))
+		aw.partial = len(summary.Failed) > 0
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(summary)
 	}
 }
 
-func importOne(ctx context.Context, db *gorm.DB, policy *auth.Policy, validRoles map[string]bool, email, name, password, rolesRaw, nickname, phone string) string {
+func importOne(ctx context.Context, db *gorm.DB, policy *auth.Policy, claims *auth.Claims, validRoles map[string]bool, email, name, password, rolesRaw, nickname, phone string) string {
 	if email == "" {
 		return "邮箱不能为空"
 	}
@@ -132,8 +141,9 @@ func importOne(ctx context.Context, db *gorm.DB, policy *auth.Policy, validRoles
 			return "角色不存在: " + rc
 		}
 	}
-	if _, err := gorm.G[model.User](db).Where("email = ?", email).First(ctx); err == nil {
-		return "邮箱已存在"
+	assignsAdmin := slices.Contains(roles, model.RoleAdmin)
+	if assignsAdmin && !slices.Contains(claims.Roles, model.RoleAdmin) {
+		return "只有启用的管理员可分配管理员角色"
 	}
 	hash, err := auth.Hash(password)
 	if err != nil {
@@ -141,7 +151,15 @@ func importOne(ctx context.Context, db *gorm.DB, policy *auth.Policy, validRoles
 	}
 	u := model.User{Email: email, Name: name, Nickname: nickname, Phone: phone, PasswordHash: hash, Status: true}
 	txErr := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&u).Error; err != nil {
+		if assignsAdmin {
+			if err := accounts.LockAdminMembership(tx); err != nil {
+				return err
+			}
+			if err := accounts.RequireActiveAdmin(tx, claims); err != nil {
+				return err
+			}
+		}
+		if err := accounts.Create(tx, &u); err != nil {
 			return err
 		}
 		ur := make([]model.UserRole, 0, len(roles))
@@ -150,7 +168,12 @@ func importOne(ctx context.Context, db *gorm.DB, policy *auth.Policy, validRoles
 		}
 		return tx.CreateInBatches(&ur, 100).Error
 	})
-	if txErr != nil {
+	switch {
+	case errors.Is(txErr, accounts.ErrAdminRequired):
+		return "只有启用的管理员可分配管理员角色"
+	case errors.Is(txErr, gorm.ErrDuplicatedKey):
+		return "邮箱已存在"
+	case txErr != nil:
 		return "创建失败"
 	}
 	return ""
@@ -172,7 +195,7 @@ func splitRoles(s string) []string {
 	parts := strings.Split(s, ";")
 	out := make([]string, 0, len(parts))
 	for _, p := range parts {
-		if t := strings.TrimSpace(p); t != "" {
+		if t := strings.TrimSpace(p); t != "" && !slices.Contains(out, t) {
 			out = append(out, t)
 		}
 	}

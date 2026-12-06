@@ -5,6 +5,8 @@ package param
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -16,9 +18,10 @@ import (
 
 // Cache holds system parameter key/value pairs in memory.
 type Cache struct {
-	mu     sync.RWMutex
-	db     *gorm.DB
-	values map[string]string
+	writeMu sync.Mutex
+	mu      sync.RWMutex
+	db      *gorm.DB
+	values  map[string]string
 }
 
 // New builds an empty cache bound to db. Call Load to populate it.
@@ -28,6 +31,9 @@ func New(db *gorm.DB) *Cache {
 
 // Load reads all parameters from the database into the cache.
 func (c *Cache) Load(ctx context.Context) error {
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+
 	params, err := gorm.G[model.SysParam](c.db).Find(ctx)
 	if err != nil {
 		return fmt.Errorf("load params: %w", err)
@@ -54,21 +60,46 @@ func (c *Cache) Get(key string) (string, bool) {
 	return v, ok
 }
 
+// Values returns the requested parameters in key order from one cache snapshot.
+// Missing keys are represented by empty values.
+func (c *Cache) Values(keys ...string) []string {
+	values := make([]string, len(keys))
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	for i, key := range keys {
+		values[i] = c.values[key]
+	}
+	return values
+}
+
 // Set upserts a parameter value in the database and refreshes the cache entry.
-// The unique index spans soft-deleted rows, so a conflict on a deleted key
-// also clears deleted_at; otherwise the value would vanish on the next Load.
 func (c *Cache) Set(ctx context.Context, key, val string) error {
+	return c.SetMany(ctx, map[string]string{key: val})
+}
+
+// SetMany upserts the whole batch in one statement before publishing all values.
+// The unique index spans soft-deleted rows, so conflicts also clear deleted_at.
+func (c *Cache) SetMany(ctx context.Context, values map[string]string) error {
+	if len(values) == 0 {
+		return nil
+	}
+	rows := make([]model.SysParam, 0, len(values))
+	for _, key := range slices.Sorted(maps.Keys(values)) {
+		rows = append(rows, model.SysParam{Key: key, Value: values[key]})
+	}
+
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
 	if err := c.db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "key"}},
-		DoUpdates: clause.Assignments(map[string]any{"value": val, "deleted_at": nil, "updated_at": time.Now()}),
-	}).Create(&model.SysParam{Key: key, Value: val}).Error; err != nil {
-		return fmt.Errorf("upsert param: %w", err)
+		DoUpdates: clause.AssignmentColumns([]string{"value", "deleted_at", "updated_at"}),
+	}).CreateInBatches(&rows, len(rows)).Error; err != nil {
+		return fmt.Errorf("upsert params: %w", err)
 	}
 
 	c.mu.Lock()
-	c.values[key] = val
+	maps.Copy(c.values, values)
 	c.mu.Unlock()
-
 	return nil
 }
 

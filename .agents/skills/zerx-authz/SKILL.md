@@ -19,14 +19,16 @@ description: "ZKit 接口授权与访问控制。当新增/修改 connectRPC han
 ## 三层访问控制(顺序固定)
 裁决顺序(`casbin_interceptor.go` 决策链):
 ```
-public[proc]                 → 放行(无需 claims)
-无 claims                    → CodeUnauthenticated
-selfServe[proc]              → 放行(任意已认证调用者)
-claims.Roles 任一 ==admin    → 放行(绕过 Casbin)
-否则 任一 role Enforce 命中   → 放行;全不命中 → CodePermissionDenied
+插件禁用                     → CodeUnavailable(含 admin)
+public[proc]                → 放行(无需 claims)
+无 claims                   → CodeUnauthenticated
+selfServe[proc]             → 放行(任意已认证调用者)
+claims.Roles 包含 admin     → 放行(绕过 Casbin)
+其余检查共享策略版本          → 失败 CodeInternal
+任一角色匹配 procedure      → 放行，否则 CodePermissionDenied
 ```
-签名:`NewCasbinInterceptor(enforcer *casbin.SyncedCachedEnforcer, public, selfServe map[string]bool)`。
-- `obj = req.Spec().Procedure`;`sub` **逐个**取自 `claims.Roles`(多角色,`[]string`);claims 来自 `auth.ClaimsFromContext(ctx)`。任一角色被授予即放行。
+签名:`NewCasbinInterceptor(enforcer *casbin.Enforcer, public, selfServe map[string]bool, procEnabled func(string) bool)`。
+- `obj = req.Spec().Procedure`，`sub` 取自 `claims.Roles`。一次授权使用同一策略快照判断所有角色。`auth.AuthorizeProcedure` 同时服务 RPC 与 HTTP 导入/导出，后者映射到对应 RPC procedure。
 - 拦截器链(`server.go`,洋葱,数组靠前=外层先执行):`NewErrorSanitizerInterceptor → NewLoggingInterceptor → [NewRateLimitInterceptor(若 cfg.RateLimit.Enabled)] → auth.NewAuthInterceptor(issuer, public) → NewOperationLogInterceptor(opLog) → auth.NewCasbinInterceptor(enforcer, public, selfServe, pluginState.IsProcedureEnabled) → validate.NewInterceptor`。
   - ErrorSanitizer **最外层**:`CodeInternal`/`CodeUnknown` 对客户端统一改写为固定文案 `internal error`;内层日志/操作日志仍看到原始错误。
   - HTTP 中间件在拦截器之外(`server.go` 末尾):`clientip.Middleware → withRequestID → withSecurityHeaders → withCORS → mux`;`server.New` 返回 `*Server{Handler}`(`Close(ctx)` 排空操作日志队列)。
@@ -62,8 +64,9 @@ AuthServiceDisableTotpProcedure
 ```
 
 ## 策略生效与安全须知
-- 把任意 procedure(含写操作)授予某角色 → **即时生效**(SyncedCachedEnforcer 封装在 `internal/casbin/`,gorm-adapter)。这是 RBAC 可用的关键。
-- 角色权限写操作:`RoleService.SetRolePermissions`;接口目录同步:`ApiService.SyncApis`。
+- `internal/casbin.Enforcer` 在每次需要 Casbin 的授权读取共享 DB 的 `casbin_policy_version`。策略版本前进时重新加载 `casbin_rule`。授撤权提交后，各副本下一次授权看到新策略。读版本或加载失败时拒绝放行。
+- 所有在线策略写入走 `casbin.UpdatePolicies`。事务先更新版本行以串行化写者，再原子提交策略和关联业务数据。禁止绕开它直接写 `casbin_rule`。离线清理需在服务停止时执行。
+- `SetRolePermissions` 在同一事务验证角色及 API 目录项，再整体替换接口、菜单、按钮权限。`DeleteRole`、`DeleteApi`、`SyncApis` 和插件 API 清理在对应业务事务清除策略。`SyncApis` 同时清理不在编译期 procedure 集合内的历史策略。
 - **安全须知**:把 RBAC 管理类 procedure(RoleService / MenuService / ApiService 的写、`SetRolePermissions`、`SyncApis`)授予非 admin = 授予提权能力。默认仅 admin 拥有(靠绕过),新角色默认无任何策略。
 
 ## 菜单 / 按钮(不走 Casbin)

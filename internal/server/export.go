@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	casbin "github.com/casbin/casbin/v3"
 	"github.com/xuri/excelize/v2"
 	"gorm.io/gorm"
 
 	"github.com/zerx-lab/zkit/gen/go/zerx/v1/zerxv1connect"
 	"github.com/zerx-lab/zkit/internal/auth"
+	"github.com/zerx-lab/zkit/internal/casbin"
 	"github.com/zerx-lab/zkit/internal/model"
 	"github.com/zerx-lab/zkit/internal/service"
 )
@@ -21,7 +21,7 @@ import (
 // exportHandler streams an .xlsx export for users / operation-logs / login-logs
 // / error-logs. It performs manual JWT auth and Casbin authorization against the
 // corresponding List procedure (mirroring the interceptor rules).
-func exportHandler(issuer *auth.Issuer, enforcer *casbin.SyncedCachedEnforcer, db *gorm.DB) http.HandlerFunc {
+func exportHandler(issuer *auth.Issuer, enforcer *casbin.Enforcer, db *gorm.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

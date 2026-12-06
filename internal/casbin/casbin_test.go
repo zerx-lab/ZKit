@@ -7,39 +7,37 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestSetAndEnforce(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
+func TestPolicyReloadFailsClosed(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {
-		t.Fatalf("open db: %v", err)
+		t.Fatal(err)
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	e, err := New(db)
 	if err != nil {
-		t.Fatalf("New: %v", err)
+		t.Fatal(err)
 	}
-
-	if err := SetRoleProcedures(e, "editor", []string{"/p"}); err != nil {
-		t.Fatalf("SetRoleProcedures: %v", err)
+	ctx := t.Context()
+	roles := []string{"editor"}
+	const proc = "/zerx.v1.UserService/ListUsers"
+	if err := UpdatePolicies(ctx, db, func(tx *gorm.DB) error {
+		return SetRoleProcedures(tx, roles[0], []string{proc})
+	}); err != nil {
+		t.Fatal(err)
 	}
-
-	ok, err := e.Enforce("editor", "/p")
-	if err != nil || !ok {
-		t.Fatalf("Enforce(/p) = %v, %v; want true", ok, err)
+	if allowed, err := e.Enforce(ctx, roles, proc); err != nil || !allowed {
+		t.Fatalf("valid grant: allowed=%v, err=%v", allowed, err)
 	}
-	ok, _ = e.Enforce("editor", "/q")
-	if ok {
-		t.Fatal("Enforce(/q) = true; want false")
+	if err := UpdatePolicies(ctx, db, func(tx *gorm.DB) error {
+		return tx.Migrator().DropTable("casbin_rule")
+	}); err != nil {
+		t.Fatal(err)
 	}
-
-	procs, err := GetRoleProcedures(e, "editor")
-	if err != nil || len(procs) != 1 || procs[0] != "/p" {
-		t.Fatalf("GetRoleProcedures = %v, %v", procs, err)
-	}
-
-	if err := RemoveProcedure(e, "/p"); err != nil {
-		t.Fatalf("RemoveProcedure: %v", err)
-	}
-	ok, _ = e.Enforce("editor", "/p")
-	if ok {
-		t.Fatal("Enforce(/p) after remove = true; want false")
+	if allowed, err := e.Enforce(ctx, roles, proc); err == nil || allowed {
+		t.Fatalf("unavailable policy table: allowed=%v, err=%v", allowed, err)
 	}
 }

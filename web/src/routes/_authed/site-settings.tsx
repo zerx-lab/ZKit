@@ -25,7 +25,7 @@ import {
   getSiteSettings,
   updateSiteSettings,
 } from "@/gen/zerx/v1/site-SiteSettingsService_connectquery";
-import type { SiteSettings } from "@/gen/zerx/v1/site_pb";
+import { type SiteSettings, SiteSettingsUpdateScope } from "@/gen/zerx/v1/site_pb";
 import { useI18n } from "@/lib/i18n";
 import { usePermissions } from "@/lib/permissions";
 import { authedFetch } from "@/lib/transport";
@@ -85,17 +85,11 @@ function SiteSettingsPage() {
   const handleSave = async (section: SiteSection) => {
     if (!data || !canUpdate || savingSection || (section === "identity" && uploading)) return;
 
-    // The RPC replaces all fields. Send saved values for the other section.
-    const identity = section === "identity"
-      ? { name, logo, domain }
-      : { name: data.name, logo: data.logo, domain: data.domain };
-    const registration = section === "registration"
-      ? { registerEnabled, registerDefaultRole }
-      : { registerEnabled: data.registerEnabled, registerDefaultRole: savedRole };
-
     setSavingSection(section);
     try {
-      const saved = await mutation.mutateAsync({ ...identity, ...registration });
+      const saved = await mutation.mutateAsync(section === "identity"
+        ? { scope: SiteSettingsUpdateScope.IDENTITY, name, logo, domain }
+        : { scope: SiteSettingsUpdateScope.REGISTRATION, registerEnabled, registerDefaultRole });
       const queryKey = createConnectQueryKey({ schema: getSiteSettings, input: {}, transport, cardinality: "finite" });
       await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData(queryKey, saved);

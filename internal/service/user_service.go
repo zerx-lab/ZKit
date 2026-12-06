@@ -3,12 +3,14 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"connectrpc.com/connect"
 	"gorm.io/gorm"
 
 	zerxv1 "github.com/zerx-lab/zkit/gen/go/zerx/v1"
 	"github.com/zerx-lab/zkit/gen/go/zerx/v1/zerxv1connect"
+	"github.com/zerx-lab/zkit/internal/accounts"
 	"github.com/zerx-lab/zkit/internal/audit"
 	"github.com/zerx-lab/zkit/internal/auth"
 	"github.com/zerx-lab/zkit/internal/media"
@@ -20,8 +22,7 @@ const (
 	maxPageSize     = 100
 )
 
-// UserService implements zerxv1connect.UserServiceHandler. All write operations
-// require the admin role.
+// UserService implements zerxv1connect.UserServiceHandler.
 type UserService struct {
 	db     *gorm.DB
 	policy *auth.Policy
@@ -121,7 +122,16 @@ func (s *UserService) CreateUser(ctx context.Context, req *connect.Request[zerxv
 		Status:       true,
 	}
 	txErr := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&u).Error; err != nil {
+		if slices.Contains(roles, model.RoleAdmin) {
+			if err := accounts.LockAdminMembership(tx); err != nil {
+				return err
+			}
+			claims, _ := auth.ClaimsFromContext(ctx)
+			if err := accounts.RequireActiveAdmin(tx, claims); err != nil {
+				return err
+			}
+		}
+		if err := accounts.Create(tx, &u); err != nil {
 			return err
 		}
 		ur := make([]model.UserRole, 0, len(roles))
@@ -130,8 +140,11 @@ func (s *UserService) CreateUser(ctx context.Context, req *connect.Request[zerxv
 		}
 		return tx.CreateInBatches(&ur, 100).Error
 	})
+	if errors.Is(txErr, gorm.ErrDuplicatedKey) {
+		return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("email already in use"))
+	}
 	if txErr != nil {
-		return nil, connect.NewError(connect.CodeInternal, txErr)
+		return nil, userMutationError(txErr)
 	}
 	_ = s.policy.RecordHistory(ctx, s.db, u.ID, hash)
 	audit.Record(ctx, auditJSON(map[string]any{"after": map[string]any{"id": u.ID, "email": u.Email, "name": u.Name, "roles": roles}}))
@@ -143,18 +156,6 @@ func (s *UserService) CreateUser(ctx context.Context, req *connect.Request[zerxv
 // enforced by the Casbin interceptor.
 func (s *UserService) UpdateUser(ctx context.Context, req *connect.Request[zerxv1.UpdateUserRequest]) (*connect.Response[zerxv1.User], error) {
 	id := req.Msg.GetId()
-	before, err := gorm.G[model.User](s.db).Where("id = ?", id).First(ctx)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, connect.NewError(connect.CodeNotFound, errors.New("user not found"))
-		}
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	beforeRoles, err := userRoleCodes(ctx, s.db, id)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
 	roles := unique(req.Msg.GetRoles())
 	if ok, err := rolesExist(ctx, s.db, roles); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -170,7 +171,17 @@ func (s *UserService) UpdateUser(ctx context.Context, req *connect.Request[zerxv
 		"phone":    req.Msg.GetPhone(),
 		"status":   req.Msg.GetStatus(),
 	}
-	txErr := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	assignsAdmin := slices.Contains(roles, model.RoleAdmin)
+	var before, u model.User
+	var beforeRoles []string
+	var totpOn bool
+	err := s.mutateUser(ctx, id, assignsAdmin, func(tx *gorm.DB, target model.User, currentRoles []string) error {
+		before, beforeRoles = target, currentRoles
+		if !req.Msg.GetStatus() || !assignsAdmin {
+			if err := preserveActiveAdmin(tx, target, currentRoles); err != nil {
+				return err
+			}
+		}
 		if err := tx.Model(&model.User{}).Where("id = ?", id).Updates(updates).Error; err != nil {
 			return err
 		}
@@ -181,17 +192,25 @@ func (s *UserService) UpdateUser(ctx context.Context, req *connect.Request[zerxv
 		for _, r := range roles {
 			ur = append(ur, model.UserRole{UserID: id, RoleCode: r})
 		}
-		return tx.CreateInBatches(&ur, 100).Error
+		if err := tx.CreateInBatches(&ur, 100).Error; err != nil {
+			return err
+		}
+		if !req.Msg.GetStatus() {
+			if err := tx.Where("user_id = ?", id).Delete(&model.UserSession{}).Error; err != nil {
+				return err
+			}
+		}
+		var err error
+		u, err = gorm.G[model.User](tx).Where("id = ?", id).First(ctx)
+		if err != nil {
+			return err
+		}
+		totpOn, err = userTOTPEnabled(ctx, tx, id)
+		return err
 	})
-	if txErr != nil {
-		return nil, connect.NewError(connect.CodeInternal, txErr)
-	}
-
-	u, err := gorm.G[model.User](s.db).Where("id = ?", id).First(ctx)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, err
 	}
-	totpOn, _ := userTOTPEnabled(ctx, s.db, id)
 	audit.Record(ctx, auditJSON(map[string]any{
 		"before": map[string]any{"name": before.Name, "nickname": before.Nickname, "phone": before.Phone, "status": before.Status, "roles": beforeRoles},
 		"after":  map[string]any{"name": u.Name, "nickname": u.Nickname, "phone": u.Phone, "status": u.Status, "roles": roles},
@@ -207,9 +226,8 @@ func (s *UserService) UpdateUser(ctx context.Context, req *connect.Request[zerxv
 func (s *UserService) DeleteUser(ctx context.Context, req *connect.Request[zerxv1.DeleteUserRequest]) (*connect.Response[zerxv1.DeleteUserResponse], error) {
 	id := req.Msg.GetId()
 	var before model.User
-	txErr := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		u, err := gorm.G[model.User](tx).Where("id = ?", id).First(ctx)
-		if err != nil {
+	err := s.mutateUser(ctx, id, false, func(tx *gorm.DB, u model.User, roles []string) error {
+		if err := preserveActiveAdmin(tx, u, roles); err != nil {
 			return err
 		}
 		before = u
@@ -233,11 +251,8 @@ func (s *UserService) DeleteUser(ctx context.Context, req *connect.Request[zerxv
 		}
 		return nil
 	})
-	if errors.Is(txErr, gorm.ErrRecordNotFound) {
-		return nil, connect.NewError(connect.CodeNotFound, errors.New("user not found"))
-	}
-	if txErr != nil {
-		return nil, connect.NewError(connect.CodeInternal, txErr)
+	if err != nil {
+		return nil, err
 	}
 	audit.Record(ctx, auditJSON(map[string]any{"before": map[string]any{"id": before.ID, "email": before.Email, "name": before.Name}}))
 
@@ -249,17 +264,7 @@ func (s *UserService) DeleteUser(ctx context.Context, req *connect.Request[zerxv
 // interceptor.
 func (s *UserService) ResetPassword(ctx context.Context, req *connect.Request[zerxv1.ResetPasswordRequest]) (*connect.Response[zerxv1.ResetPasswordResponse], error) {
 	id := req.Msg.GetId()
-	if _, err := gorm.G[model.User](s.db).Where("id = ?", id).First(ctx); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, connect.NewError(connect.CodeNotFound, errors.New("user not found"))
-		}
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
 	if err := s.policy.Validate(req.Msg.GetPassword()); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
-	}
-	if err := s.policy.CheckHistory(ctx, s.db, id, req.Msg.GetPassword()); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	hash, err := auth.Hash(req.Msg.GetPassword())
@@ -267,13 +272,19 @@ func (s *UserService) ResetPassword(ctx context.Context, req *connect.Request[ze
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
-	if err := s.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", id).Update("password_hash", hash).Error; err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	_ = s.policy.RecordHistory(ctx, s.db, id, hash)
-	// Revoke the user's sessions so existing refresh tokens stop working.
-	if err := s.db.WithContext(ctx).Where("user_id = ?", id).Delete(&model.UserSession{}).Error; err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+	if err := s.mutateUser(ctx, id, false, func(tx *gorm.DB, _ model.User, _ []string) error {
+		if err := s.policy.CheckHistory(ctx, tx, id, req.Msg.GetPassword()); err != nil {
+			return connect.NewError(connect.CodeInvalidArgument, err)
+		}
+		if err := tx.Model(&model.User{}).Where("id = ?", id).Update("password_hash", hash).Error; err != nil {
+			return err
+		}
+		if err := s.policy.RecordHistory(ctx, tx, id, hash); err != nil {
+			return err
+		}
+		return tx.Where("user_id = ?", id).Delete(&model.UserSession{}).Error
+	}); err != nil {
+		return nil, err
 	}
 
 	return connect.NewResponse(&zerxv1.ResetPasswordResponse{}), nil
@@ -283,15 +294,72 @@ func (s *UserService) ResetPassword(ctx context.Context, req *connect.Request[ze
 // Casbin interceptor.
 func (s *UserService) DisableUserTotp(ctx context.Context, req *connect.Request[zerxv1.DisableUserTotpRequest]) (*connect.Response[zerxv1.DisableUserTotpResponse], error) {
 	id := req.Msg.GetId()
-	if err := s.db.WithContext(ctx).Where("user_id = ?", id).Delete(&model.UserTOTP{}).Error; err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	if err := s.db.WithContext(ctx).Where("user_id = ?", id).Delete(&model.TOTPRecoveryCode{}).Error; err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+	if err := s.mutateUser(ctx, id, false, func(tx *gorm.DB, _ model.User, _ []string) error {
+		if err := tx.Where("user_id = ?", id).Delete(&model.UserTOTP{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("user_id = ?", id).Delete(&model.TOTPRecoveryCode{}).Error
+	}); err != nil {
+		return nil, err
 	}
 	audit.Record(ctx, auditJSON(map[string]any{"after": map[string]any{"user_id": id, "totp_enabled": false}}))
 
 	return connect.NewResponse(&zerxv1.DisableUserTotpResponse{}), nil
+}
+
+// mutateUser checks target membership in the same transaction as the mutation.
+func (s *UserService) mutateUser(ctx context.Context, id uint64, assignsAdmin bool, apply func(*gorm.DB, model.User, []string) error) error {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := accounts.LockAdminMembership(tx); err != nil {
+			return err
+		}
+		u, err := gorm.G[model.User](tx).Where("id = ?", id).Take(ctx)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return connect.NewError(connect.CodeNotFound, errors.New("user not found"))
+		}
+		if err != nil {
+			return err
+		}
+		roles, err := userRoleCodes(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if assignsAdmin || slices.Contains(roles, model.RoleAdmin) {
+			claims, _ := auth.ClaimsFromContext(ctx)
+			if err := accounts.RequireActiveAdmin(tx, claims); err != nil {
+				return err
+			}
+		}
+		return apply(tx, u, roles)
+	})
+	return userMutationError(err)
+}
+
+func preserveActiveAdmin(tx *gorm.DB, u model.User, roles []string) error {
+	if !u.Status || !slices.Contains(roles, model.RoleAdmin) {
+		return nil
+	}
+	other, err := accounts.HasActiveAdmin(tx, u.ID)
+	if err != nil {
+		return err
+	}
+	if !other {
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New("cannot remove the last active administrator"))
+	}
+	return nil
+}
+
+func userMutationError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if connectErr, ok := errors.AsType[*connect.Error](err); ok {
+		return connectErr
+	}
+	if errors.Is(err, accounts.ErrAdminRequired) {
+		return connect.NewError(connect.CodePermissionDenied, err)
+	}
+	return connect.NewError(connect.CodeInternal, err)
 }
 
 // enrichUsers builds proto users with roles and TOTP state in batch.

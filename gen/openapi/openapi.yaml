@@ -5219,7 +5219,7 @@ components:
         registerOpen:
           type: boolean
           title: register_open
-          description: 'Computed: register_enabled || the user table is empty (first-admin bootstrap).'
+          description: Computed from registration policy and whether first-admin bootstrap is available.
         registerDefaultRole:
           type: string
           title: register_default_role
@@ -5227,6 +5227,13 @@ components:
           description: Role assigned to self-registered users after bootstrap. Empty means "user".
       title: SiteSettings
       additionalProperties: false
+    zerx.v1.SiteSettingsUpdateScope:
+      type: string
+      title: SiteSettingsUpdateScope
+      enum:
+        - SITE_SETTINGS_UPDATE_SCOPE_UNSPECIFIED
+        - SITE_SETTINGS_UPDATE_SCOPE_IDENTITY
+        - SITE_SETTINGS_UPDATE_SCOPE_REGISTRATION
     zerx.v1.SyncApisRequest:
       type: object
       title: SyncApisRequest
@@ -5535,6 +5542,10 @@ components:
           type: string
           title: register_default_role
           maxLength: 64
+        scope:
+          title: scope
+          description: Limit writes to one settings section. Omit to replace both sections.
+          $ref: '#/components/schemas/zerx.v1.SiteSettingsUpdateScope'
       title: UpdateSiteSettingsRequest
       additionalProperties: false
     zerx.v1.UpdateUserRequest:

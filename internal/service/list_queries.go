@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/zerx-lab/zkit/internal/model"
 )
@@ -36,7 +37,7 @@ func OperationLogsQuery(db *gorm.DB, filter OperationLogFilter) gorm.ChainInterf
 	}
 	if filter.Keyword != "" {
 		like := "%" + filter.Keyword + "%"
-		q = q.Where("procedure LIKE ? OR user_email LIKE ?", like, like)
+		q = q.Where("? LIKE ? OR user_email LIKE ?", clause.Column{Name: "procedure"}, like, like)
 	}
 	if filter.Status != "" {
 		q = q.Where("status = ?", filter.Status)

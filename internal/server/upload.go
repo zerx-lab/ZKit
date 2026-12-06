@@ -93,7 +93,7 @@ func sniffAllowed(ext string, head []byte) bool {
 
 // uploadHandler accepts a single multipart "file" from any authenticated user,
 // stores it, records its metadata, and returns the file JSON.
-func uploadHandler(issuer *auth.Issuer, store storage.Storage, m *media.Media, db *gorm.DB) http.HandlerFunc {
+func uploadHandler(issuer *auth.Issuer, store storage.Storage, m *media.Media, db *gorm.DB, opLog *opLogWriter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -111,6 +111,8 @@ func uploadHandler(issuer *auth.Issuer, store storage.Storage, m *media.Media, d
 			return
 		}
 
+		w, finish := opLog.httpWrite(w, r, claims.UserID, "UploadFile")
+		defer finish()
 		r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
 		if err := r.ParseMultipartForm(maxUploadBytes); err != nil {
 			http.Error(w, "file too large or invalid form", http.StatusBadRequest)

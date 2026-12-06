@@ -8,7 +8,7 @@ description: "ZKit 认证与安全机制(JWT/会话/刷新/验证码/防爆破/�
 
 ## JWT 与启动
 - **生产必设 `JWT_SECRET`**:缺失则启动失败(`os.Exit(1)`);`APP_ENV=prod` 时 `config.Validate` 还拒绝 `.env.example` 占位值与 <32 字节密钥(dev 不限,测试可用 `"test"`)。
-- **无默认账号**:不 seed 管理员;`/register`(public)首个注册者为 `admin`。公开注册默认开启(`site.register_enabled` 缺省/空=开,仅 `"false"` 关闭);关闭后用户数>0 再注册 → `CodeFailedPrecondition`。新用户角色取 `site.register_default_role`(缺省 `user`,禁 `admin`)。邮箱唯一(冲突 → `CodeAlreadyExists`)。开关入口:`SiteSettingsService.UpdateSiteSettings`(后台「网站设置」)。
+- **无默认账号**：默认允许首位注册用户原子认领 `admin`。`AUTH_DISABLE_PUBLIC_BOOTSTRAP=true` 要求通过离线 `admin bootstrap` 初始化。已初始化站点用 `site.register_enabled` 和 `site.register_default_role` 控制普通注册。软删除历史账号不会重新开放管理员认领。
 - token 时效:access **15m**、refresh **168h**。`Claims{ UserID uint64, Roles []string, TokenType string }`(多角色);`Issuer.IssueAccess(userID uint64, roles []string)`、`IssueRefresh / ParseAccess / ParseRefresh`(`internal/auth/jwt.go`)。
 - h2c(明文 HTTP/2)仅供 `grpcurl` 等工具;浏览器 SPA 走 HTTP/1.1,不依赖 h2c;`SERVER_H2C_ENABLED=false` 可关(端口裸露无 TLS 终止时)。
 - `http.Server`:`ReadHeaderTimeout 10s` 固定,`IdleTimeout`/`WriteTimeout`/优雅关闭取 `SERVER_IDLE_TIMEOUT`(2m)/`SERVER_WRITE_TIMEOUT`(5m,须覆盖上传与导出)/`SERVER_SHUTDOWN_TIMEOUT`(15s)。RPC 请求体上限 `SERVER_MAX_REQUEST_BYTES`(4 MiB,`connect.WithReadMaxBytes`),插件上传单独 25 MiB。
@@ -27,7 +27,7 @@ description: "ZKit 认证与安全机制(JWT/会话/刷新/验证码/防爆破/�
 
 ## 密码重置(邮件,`internal/mailer`)
 - public RPC `AuthService.RequestPasswordReset` → 生成 `password_reset_tokens` 行,经 `mailer.Send(ctx, to, subject, htmlBody)` 发链接;`ConfirmPasswordReset` 校验 token + `policy` 设新密码。
-- `NewMailer(cfg.SMTP, logger)`;`SMTP_ENABLED=false` 时邮件仅记日志(开发不阻塞流程)。
+- `SMTP_ENABLED=false` 时不签发重置令牌。送达失败时服务端记录错误，公开 RPC 保持统一响应。日志不记录邮件正文或重置链接。
 
 ## TOTP 二次验证(2FA)
 - selfServe RPC `SetupTotp`(出 secret/二维码)→ `ActivateTotp`(验码启用,落 `user_totp` + `totp_recovery_codes`,`User.TotpEnabled=true`)→ `DisableTotp`;管理员 `UserService.DisableUserTotp`。
@@ -44,7 +44,7 @@ description: "ZKit 认证与安全机制(JWT/会话/刷新/验证码/防爆破/�
 - 验证码与登录失败计数均落 DB(`captcha_codes` / `login_attempts`,`captcha.New(db)` / `ratelimit.New(..., db)`),跨副本一致;LoginGuard key = `email|clientIP`。
 
 ## 审计 / 错误日志(`internal/server/audit_interceptor.go`)
-- `OperationLog` 的**唯一写入者**:记录所有写操作与失败请求,**永不记录 body**。写操作判定=`mutatingPrefixes`:`Create/Update/Delete/Set/Sync/Clean/Revoke/Logout/Reorder`。
+- `NewOperationLogInterceptor` 记录写操作、提供了 `audit.Record` 详情的 RPC 和拦截器可见的失败。`isMutating` 显式登记改密、TOTP、插件生命周期和立即执行任务等敏感操作。已授权的 HTTP 上传和批量导入共用 `opLogWriter`；导入只记成功与失败行数。请求正文和凭据均不写入操作日志。
 - 兼 panic 兜底(具名返回 + recover,替代 `connect.WithRecover`,把 panic 与栈写入同一行)。
 - 落库经 `opLogWriter`(`newOpLogWriter(db, logger)`,`NewOperationLogInterceptor(w)`):有界队列 `opLogQueueSize=1024` + 单 worker;满则丢弃并 `logger.Error`(`dropped_total` 计数),写失败也记日志;`server.Server.Close(ctx)` 在 `http.Server.Shutdown` 后排空。请求路径永不阻塞。
 - 拦截器最外层 `NewErrorSanitizerInterceptor`:客户端只见 `internal error`,操作日志 `Error` 列与 slog(`rpc failed` 行含 `err`、`request_id`)保留原始信息。

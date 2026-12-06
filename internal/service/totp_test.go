@@ -85,13 +85,14 @@ func TestConsumeTOTPRejectsReplay(t *testing.T) {
 
 	now := time.Now()
 	code := codeAt(t, secret, now)
-	if !svc.consumeTOTP(ctx, 1, secret, code) {
+	factor := model.UserTOTP{UserID: 1, Secret: secret}
+	if ok, err := consumeTOTP(ctx, db, factor, code); err != nil || !ok {
 		t.Fatal("first use of a fresh code rejected")
 	}
 	if got, want := lastUsedStep(t, svc, 1), now.Unix()/30; got != want {
 		t.Fatalf("last_used_step = %d, want %d", got, want)
 	}
-	if svc.consumeTOTP(ctx, 1, secret, code) {
+	if ok, err := consumeTOTP(ctx, db, factor, code); err != nil || ok {
 		t.Fatal("replayed code accepted")
 	}
 }
@@ -116,23 +117,24 @@ func TestConsumeTOTPRecordsMatchingStep(t *testing.T) {
 	prevCode := codeAt(t, secret, time.Unix((cur-1)*30, 0))
 	curCode := codeAt(t, secret, time.Unix(cur*30, 0))
 
-	if !svc.consumeTOTP(ctx, 1, secret, prevCode) {
+	factor := model.UserTOTP{UserID: 1, Secret: secret}
+	if ok, err := consumeTOTP(ctx, db, factor, prevCode); err != nil || !ok {
 		t.Fatal("previous-step code rejected within skew window")
 	}
 	if got := lastUsedStep(t, svc, 1); got != cur-1 {
 		t.Fatalf("last_used_step = %d, want matched step %d (not current %d)", got, cur-1, cur)
 	}
-	if svc.consumeTOTP(ctx, 1, secret, prevCode) {
+	if ok, err := consumeTOTP(ctx, db, factor, prevCode); err != nil || ok {
 		t.Fatal("previous-step code replayed")
 	}
-	if !svc.consumeTOTP(ctx, 1, secret, curCode) {
+	if ok, err := consumeTOTP(ctx, db, factor, curCode); err != nil || !ok {
 		t.Fatal("current-step code rejected after consuming previous-step code")
 	}
 	if got := lastUsedStep(t, svc, 1); got != cur {
 		t.Fatalf("last_used_step = %d, want %d", got, cur)
 	}
 	// Going backwards is now impossible: step cur-1 <= recorded cur.
-	if svc.consumeTOTP(ctx, 1, secret, prevCode) {
+	if ok, err := consumeTOTP(ctx, db, factor, prevCode); err != nil || ok {
 		t.Fatal("older-step code accepted after a newer step was recorded")
 	}
 }
@@ -142,7 +144,8 @@ func TestConsumeTOTPUnknownUser(t *testing.T) {
 	svc := newAuthService(t, db, testAuthCfg())
 	secret := seedTOTP(t, svc, 1)
 	// Valid code but no user_totps row for user 2: conditional UPDATE hits 0 rows.
-	if svc.consumeTOTP(context.Background(), 2, secret, codeAt(t, secret, time.Now())) {
+	factor := model.UserTOTP{UserID: 2, Secret: secret}
+	if ok, err := consumeTOTP(context.Background(), db, factor, codeAt(t, secret, time.Now())); err != nil || ok {
 		t.Fatal("code accepted for user without a TOTP row")
 	}
 }

@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/s3utils"
 )
 
 // S3 stores blobs in an S3-compatible bucket via the minio client.
@@ -41,6 +44,44 @@ func (s *S3) PublicURL(key string) string {
 	}
 
 	return ""
+}
+
+// ObjectKey recognizes public and presigned URLs for this bucket. Signatures
+// can be expired: callers must authorize the resulting object key separately.
+func (s *S3) ObjectKey(u *url.URL) (string, bool) {
+	if s.publicBaseURL != "" {
+		if base, err := url.Parse(s.publicBaseURL); err == nil &&
+			strings.EqualFold(u.Host, base.Host) && u.Scheme == base.Scheme {
+			if key, ok := strings.CutPrefix(u.Path, strings.TrimSuffix(base.Path, "/")+"/"); ok {
+				return key, true
+			}
+		}
+	}
+	endpoint := s.client.EndpointURL()
+	if u.Scheme != endpoint.Scheme {
+		return "", false
+	}
+	if matchesS3Endpoint(*u, *endpoint) {
+		return strings.CutPrefix(u.Path, "/"+s.bucket+"/")
+	}
+	if host, ok := strings.CutPrefix(strings.ToLower(u.Host), s.bucket+"."); ok {
+		if matchesS3Endpoint(url.URL{Scheme: u.Scheme, Host: host}, *endpoint) {
+			return strings.CutPrefix(u.Path, "/")
+		}
+	}
+	return "", false
+}
+
+func matchesS3Endpoint(candidate, endpoint url.URL) bool {
+	if strings.EqualFold(candidate.Host, endpoint.Host) {
+		return true
+	}
+	if s3utils.IsAmazonEndpoint(endpoint) && s3utils.IsAmazonEndpoint(candidate) {
+		return true
+	}
+	// MinIO strips explicit default ports from presigned URLs.
+	defaultPort := endpoint.Scheme == "http" && endpoint.Port() == "80" || endpoint.Scheme == "https" && endpoint.Port() == "443"
+	return defaultPort && candidate.Port() == "" && strings.EqualFold(candidate.Hostname(), endpoint.Hostname())
 }
 
 // Open streams the object for reading along with its last-modified time.

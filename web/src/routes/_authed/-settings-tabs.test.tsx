@@ -8,7 +8,7 @@ import { expect, it, vi } from "vitest";
 import { AuthService } from "@/gen/zerx/v1/auth_pb";
 import { MenuService } from "@/gen/zerx/v1/menu_pb";
 import { RoleService } from "@/gen/zerx/v1/role_pb";
-import { SiteSettingsService, type UpdateSiteSettingsRequest } from "@/gen/zerx/v1/site_pb";
+import { SiteSettingsService, SiteSettingsUpdateScope, type UpdateSiteSettingsRequest } from "@/gen/zerx/v1/site_pb";
 import { I18nProvider } from "@/lib/i18n";
 import { PermissionProvider } from "@/lib/permissions";
 import { authedFetch } from "@/lib/transport";
@@ -82,6 +82,46 @@ it("keeps profile, password, and authenticator drafts when navigating by keyboar
   expect(within(twoFactorPanel).getByRole("textbox")).toHaveValue("123");
 });
 
+it("previews uploaded avatars by URL and saves their object key", async () => {
+  const ProfilePage = ProfileRoute.options.component!;
+  const key = "2026/12/avatar.png";
+  const uploadURL = "https://objects.example.com/avatars/2026/12/avatar.png?signature=upload";
+  const savedURL = "https://objects.example.com/avatars/2026/12/avatar.png?signature=profile";
+  let persistedURL = "";
+  const update = vi.fn((request: { avatar: string }) => {
+    persistedURL = request.avatar === key ? savedURL : request.avatar;
+    return { nickname: "Current name", avatar: persistedURL };
+  });
+  vi.mocked(authedFetch).mockResolvedValueOnce(Response.json({ key, url: uploadURL }));
+  const { container } = renderPage(<ProfilePage />, createRouterTransport((router) => {
+    router.service(AuthService, {
+      me: () => ({ user: { nickname: "Current name", avatar: persistedURL } }),
+      updateProfile: update,
+    });
+  }));
+
+  const fileInput = await screen.findByLabelText("Upload avatar", { selector: "input" });
+  fireEvent.change(fileInput, { target: { files: [new File(["avatar"], "avatar.png", { type: "image/png" })] } });
+  const field = screen.getByRole("textbox", { name: "Avatar URL" });
+  await waitFor(() => expect(field).toHaveValue(uploadURL));
+  expect(container.querySelector("img")).toHaveAttribute("src", uploadURL);
+
+  const save = screen.getByRole("button", { name: "Save profile" });
+  fireEvent.click(save);
+  await waitFor(() => expect(field).toHaveValue(savedURL));
+  expect(container.querySelector("img")).toHaveAttribute("src", savedURL);
+  expect(update).toHaveBeenCalledWith(expect.objectContaining({ avatar: key }), expect.anything());
+
+  const externalURL = "https://example.com/avatar.png";
+  fireEvent.change(field, { target: { value: externalURL } });
+  expect(container.querySelector("img")).toHaveAttribute("src", externalURL);
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  await waitFor(() => expect(update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ avatar: externalURL }), expect.anything(),
+  ));
+});
+
 function siteTransport(canUpdate: boolean) {
   let saved = {
     name: "Current site",
@@ -91,13 +131,9 @@ function siteTransport(canUpdate: boolean) {
     registerDefaultRole: "user",
   };
   const update = vi.fn((request: UpdateSiteSettingsRequest) => {
-    saved = {
-      name: request.name,
-      logo: request.logo,
-      domain: request.domain,
-      registerEnabled: request.registerEnabled,
-      registerDefaultRole: request.registerDefaultRole,
-    };
+    saved = request.scope === SiteSettingsUpdateScope.IDENTITY
+      ? { ...saved, name: request.name, logo: request.logo, domain: request.domain }
+      : { ...saved, registerEnabled: request.registerEnabled, registerDefaultRole: request.registerDefaultRole };
     return saved;
   });
   const transport = createRouterTransport((router) => {
@@ -135,7 +171,7 @@ it("keeps a logo upload draft when switching tabs and saves only the selected se
   expect(open).not.toBeChecked();
   fireEvent.click(within(registrationPanel).getByRole("button", { name: "Save registration settings" }));
   await waitFor(() => expect(update).toHaveBeenNthCalledWith(1, expect.objectContaining({
-    name: "Current site", logo: "/old-logo.png", registerEnabled: false,
+    scope: SiteSettingsUpdateScope.REGISTRATION, name: "", logo: "", registerEnabled: false,
   }), expect.anything()));
 
   pressTabKey(registration, "ArrowLeft");
@@ -146,7 +182,7 @@ it("keeps a logo upload draft when switching tabs and saves only the selected se
   await waitFor(() => expect(saveIdentity).toBeEnabled());
   fireEvent.click(saveIdentity);
   await waitFor(() => expect(update).toHaveBeenNthCalledWith(2, expect.objectContaining({
-    name: "Draft site", logo: "/new-logo.png", registerEnabled: false,
+    scope: SiteSettingsUpdateScope.IDENTITY, name: "Draft site", logo: "/new-logo.png", registerDefaultRole: "",
   }), expect.anything()));
 });
 

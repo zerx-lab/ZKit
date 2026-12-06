@@ -20,22 +20,23 @@ func TestSendDisabledLogsAndSucceeds(t *testing.T) {
 	logger, buf := newLogger()
 	m := NewMailer(config.SMTPConfig{Enabled: false, Host: "127.0.0.1", Port: 1}, logger)
 
-	err := m.Send(context.Background(), "alice@example.com", "Reset your password", "<p>hi</p>")
+	const body = "<p>https://example.com/reset-password?token=test-credential</p>"
+	err := m.Send(context.Background(), "alice@example.com", "Reset your password", body)
 	if err != nil {
 		t.Fatalf("Send disabled: %v", err)
 	}
 
 	out := buf.String()
-	if !strings.Contains(out, "alice@example.com") {
-		t.Fatalf("log missing recipient: %s", out)
+	if !strings.Contains(out, "smtp disabled, email skipped") {
+		t.Fatalf("log missing delivery status: %s", out)
 	}
-	if !strings.Contains(out, "Reset your password") {
-		t.Fatalf("log missing subject: %s", out)
+	if strings.Contains(out, "test-credential") {
+		t.Fatal("disabled SMTP logged a reset credential")
 	}
 }
 
 func TestSendEnabledEmptyHostErrors(t *testing.T) {
-	logger, _ := newLogger()
+	logger, buf := newLogger()
 	m := NewMailer(config.SMTPConfig{
 		Enabled:  true,
 		Host:     "",
@@ -46,8 +47,15 @@ func TestSendEnabledEmptyHostErrors(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := m.Send(ctx, "bob@example.com", "s", "b"); err == nil {
+	if err := m.Send(ctx, "bob@example.com", "Reset your password", "<p>token=test-credential</p>"); err == nil {
 		t.Fatal("Send with empty host should fail")
+	}
+	out := buf.String()
+	if !strings.Contains(out, "level=ERROR") || !strings.Contains(out, "stage=configuration") {
+		t.Fatalf("SMTP failure not observable: %s", out)
+	}
+	if strings.Contains(out, "test-credential") {
+		t.Fatal("SMTP failure logged a reset credential")
 	}
 }
 

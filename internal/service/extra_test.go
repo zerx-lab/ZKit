@@ -222,8 +222,8 @@ func TestActivateTotpAndLoginRequiresTotp(t *testing.T) {
 
 func TestDeleteRoleInUseViaUserRoles(t *testing.T) {
 	db := newTestDB(t)
-	e := newEnforcer(t, db)
-	svc := NewRoleService(db, e)
+	newEnforcer(t, db)
+	svc := NewRoleService(db)
 	ctx := context.Background()
 
 	// Create a custom role.

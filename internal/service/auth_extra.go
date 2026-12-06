@@ -8,6 +8,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"html"
+	"io"
+	"log/slog"
+	"net/http"
+	"path"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -59,15 +65,22 @@ func (s *AuthService) UpdateProfile(ctx context.Context, req *connect.Request[ze
 	if !ok {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("authentication required"))
 	}
-	updates := map[string]any{
-		"nickname": req.Msg.GetNickname(),
-		"avatar":   s.media.NormalizeStored(req.Msg.GetAvatar()),
-		"phone":    req.Msg.GetPhone(),
-	}
-	if err := s.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", claims.UserID).Updates(updates).Error; err != nil {
+	u, err := gorm.G[model.User](s.db).Where("id = ?", claims.UserID).First(ctx)
+	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	u, err := gorm.G[model.User](s.db).Where("id = ?", claims.UserID).First(ctx)
+	avatar, err := s.profileAvatar(ctx, u.ID, u.Avatar, req.Msg.GetAvatar())
+	if err != nil {
+		return nil, err
+	}
+	updates := map[string]any{"nickname": req.Msg.GetNickname(), "phone": req.Msg.GetPhone()}
+	if avatar != u.Avatar {
+		updates["avatar"] = avatar
+	}
+	if err := s.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", u.ID).Updates(updates).Error; err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	u, err = gorm.G[model.User](s.db).Where("id = ?", u.ID).First(ctx)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -80,20 +93,108 @@ func (s *AuthService) UpdateProfile(ctx context.Context, req *connect.Request[ze
 	return connect.NewResponse(toProtoUser(u, roles, totpOn, s.media)), nil
 }
 
+var (
+	errInvalidResetToken  = errors.New("重置链接无效或已过期")
+	errTOTPAlreadyEnabled = errors.New("两步验证已启用")
+	errInvalidTOTPCode    = errors.New("验证码错误")
+)
+
+func (s *AuthService) profileAvatar(ctx context.Context, userID uint64, stored, requested string) (string, error) {
+	if requested == "" {
+		return "", nil
+	}
+	key, managed, err := s.media.AvatarReference(requested)
+	if err != nil {
+		if requested == stored {
+			return stored, nil
+		}
+		return "", connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if !managed {
+		return key, nil
+	}
+	// Existing local avatar keys are already signed on read. In contrast, a
+	// legacy S3 URL was passed through, so converting it to a key grants a new
+	// capability and requires validating the object before re-signing it.
+	if key != "" && key == s.media.NormalizeStored(stored) {
+		return stored, nil
+	}
+	if err := s.validateAvatarFile(ctx, userID, key); err != nil {
+		if requested == stored && connect.CodeOf(err) == connect.CodeInvalidArgument {
+			return stored, nil
+		}
+		return "", err
+	}
+	return key, nil
+}
+
+func (s *AuthService) validateAvatarFile(ctx context.Context, userID uint64, key string) error {
+	invalid := func() error {
+		return connect.NewError(connect.CodeInvalidArgument, errors.New("avatar must reference a public or authenticated image you uploaded"))
+	}
+	f, err := gorm.G[model.File](s.db).Where("key = ? AND uploaded_by = ? AND visibility IN ?", key, userID,
+		[]string{model.VisibilityPublic, model.VisibilityAuthenticated}).First(ctx)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return invalid()
+	}
+	if err != nil {
+		return connect.NewError(connect.CodeInternal, err)
+	}
+	var want string
+	switch strings.ToLower(path.Ext(f.Key)) {
+	case ".png":
+		want = "image/png"
+	case ".jpg", ".jpeg":
+		want = "image/jpeg"
+	case ".gif":
+		want = "image/gif"
+	case ".webp":
+		want = "image/webp"
+	default:
+		return invalid()
+	}
+	declared, _, _ := strings.Cut(f.ContentType, ";")
+	if strings.TrimSpace(declared) != want {
+		return invalid()
+	}
+	r, _, err := s.media.Open(ctx, f.Key)
+	if err != nil {
+		return connect.NewError(connect.CodeInternal, err)
+	}
+	defer func() { _ = r.Close() }()
+	var head [512]byte
+	n, err := io.ReadFull(r, head[:])
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return connect.NewError(connect.CodeInternal, err)
+	}
+	if http.DetectContentType(head[:n]) != want {
+		return invalid()
+	}
+	return nil
+}
+
 // RequestPasswordReset emails a reset link. To avoid account enumeration it
 // always reports success regardless of whether the email exists.
 func (s *AuthService) RequestPasswordReset(ctx context.Context, req *connect.Request[zerxv1.RequestPasswordResetRequest]) (*connect.Response[zerxv1.RequestPasswordResetResponse], error) {
-	email := req.Msg.GetEmail()
-	u, err := gorm.G[model.User](s.db).Where("email = ?", email).First(ctx)
-	if err != nil {
-		return connect.NewResponse(&zerxv1.RequestPasswordResetResponse{}), nil //nolint:nilerr // enumeration guard
+	response := connect.NewResponse(&zerxv1.RequestPasswordResetResponse{})
+	if !s.mailer.Enabled() {
+		return response, nil
 	}
 
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+	u, err := gorm.G[model.User](s.db).Where("email = ?", req.Msg.GetEmail()).First(ctx)
+	if err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			slog.ErrorContext(ctx, "password reset account lookup failed", "err", err)
+		}
+		return response, nil //nolint:nilerr // enumeration guard
 	}
-	token := hex.EncodeToString(raw)
+
+	var raw [32]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		slog.ErrorContext(ctx, "password reset token generation failed", "err", err)
+		return response, nil //nolint:nilerr // enumeration guard
+	}
+	token := hex.EncodeToString(raw[:])
 	sum := sha256.Sum256([]byte(token))
 	rec := model.PasswordResetToken{
 		TokenHash: hex.EncodeToString(sum[:]),
@@ -101,15 +202,17 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, req *connect.Req
 		ExpiresAt: time.Now().Add(30 * time.Minute),
 	}
 	if err := s.db.WithContext(ctx).Create(&rec).Error; err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		slog.ErrorContext(ctx, "password reset token storage failed", "err", err)
+		return response, nil //nolint:nilerr // enumeration guard
 	}
 
 	domain, _ := s.param.Get(siteDomainKey)
-	link := domain + "/reset-password?token=" + token
+	link := html.EscapeString(domain + "/reset-password?token=" + token)
 	body := fmt.Sprintf(`<p>您正在重置密码。请点击以下链接（30 分钟内有效）：</p><p><a href="%s">%s</a></p>`, link, link)
-	_ = s.mailer.Send(ctx, email, "重置密码", body)
+	// The mailer logs delivery failures. The public response is always generic.
+	_ = s.mailer.Send(ctx, u.Email, "重置密码", body)
 
-	return connect.NewResponse(&zerxv1.RequestPasswordResetResponse{}), nil
+	return response, nil
 }
 
 // ConfirmPasswordReset sets a new password using an emailed token.
@@ -118,8 +221,11 @@ func (s *AuthService) ConfirmPasswordReset(ctx context.Context, req *connect.Req
 	hashHex := hex.EncodeToString(sum[:])
 	rec, err := gorm.G[model.PasswordResetToken](s.db).
 		Where("token_hash = ? AND used_at IS NULL AND expires_at > ?", hashHex, time.Now()).First(ctx)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errInvalidResetToken)
+	}
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("重置链接无效或已过期"))
+		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	if err := s.policy.Validate(req.Msg.GetNewPassword()); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
@@ -131,20 +237,34 @@ func (s *AuthService) ConfirmPasswordReset(ctx context.Context, req *connect.Req
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	now := time.Now()
 	txErr := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&model.User{}).Where("id = ?", rec.UserID).Update("password_hash", hash).Error; err != nil {
-			return err
+		now := time.Now()
+		claimed := tx.Model(&model.PasswordResetToken{}).
+			Where("id = ? AND used_at IS NULL AND expires_at > ?", rec.ID, now).Update("used_at", now)
+		if claimed.Error != nil {
+			return claimed.Error
 		}
-		if err := tx.Model(&model.PasswordResetToken{}).Where("id = ?", rec.ID).Update("used_at", now).Error; err != nil {
+		if claimed.RowsAffected == 0 {
+			return errInvalidResetToken
+		}
+		updated := tx.Model(&model.User{}).Where("id = ?", rec.UserID).Update("password_hash", hash)
+		if updated.Error != nil {
+			return updated.Error
+		}
+		if updated.RowsAffected == 0 {
+			return errInvalidResetToken
+		}
+		if err := s.policy.RecordHistory(ctx, tx, rec.UserID, hash); err != nil {
 			return err
 		}
 		return tx.Where("user_id = ?", rec.UserID).Delete(&model.UserSession{}).Error
 	})
+	if errors.Is(txErr, errInvalidResetToken) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, txErr)
+	}
 	if txErr != nil {
 		return nil, connect.NewError(connect.CodeInternal, txErr)
 	}
-	_ = s.policy.RecordHistory(ctx, s.db, rec.UserID, hash)
 
 	return connect.NewResponse(&zerxv1.ConfirmPasswordResetResponse{}), nil
 }
@@ -167,8 +287,10 @@ func (s *AuthService) SetupTotp(ctx context.Context, _ *connect.Request[zerxv1.S
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	if err := s.db.WithContext(ctx).Clauses(onConflictUserTOTP()).
-		Create(&model.UserTOTP{UserID: u.ID, Secret: key.Secret(), Enabled: false}).Error; err != nil {
+	if err := savePendingTOTP(ctx, s.db, u.ID, key.Secret()); err != nil {
+		if errors.Is(err, errTOTPAlreadyEnabled) {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	img, err := key.Image(256, 256)
@@ -191,14 +313,21 @@ func (s *AuthService) ActivateTotp(ctx context.Context, req *connect.Request[zer
 	if !ok {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("authentication required"))
 	}
-	tt, err := gorm.G[model.UserTOTP](s.db).Where("user_id = ?", claims.UserID).First(ctx)
+	tt, err := lookupUserTOTP(ctx, s.db, claims.UserID)
 	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if tt.UserID == 0 {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("请先初始化两步验证"))
 	}
-	if !s.consumeTOTP(ctx, claims.UserID, tt.Secret, req.Msg.GetCode()) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("验证码错误"))
+	if tt.Enabled {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errTOTPAlreadyEnabled)
 	}
 	now := time.Now()
+	step, ok := matchTOTPStep(tt.Secret, req.Msg.GetCode(), now)
+	if !ok {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errInvalidTOTPCode)
+	}
 	codes := make([]string, 0, 8)
 	rows := make([]model.TOTPRecoveryCode, 0, 8)
 	for i := 0; i < 8; i++ {
@@ -215,15 +344,23 @@ func (s *AuthService) ActivateTotp(ctx context.Context, req *connect.Request[zer
 		rows = append(rows, model.TOTPRecoveryCode{UserID: claims.UserID, CodeHash: h})
 	}
 	txErr := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&model.UserTOTP{}).Where("user_id = ?", claims.UserID).
-			Updates(map[string]any{"enabled": true, "confirmed_at": now}).Error; err != nil {
-			return err
+		res := tx.Model(&model.UserTOTP{}).
+			Where("user_id = ? AND enabled = ? AND secret = ? AND last_used_step < ?", claims.UserID, false, tt.Secret, step).
+			Updates(map[string]any{"enabled": true, "confirmed_at": now, "last_used_step": step})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return errInvalidTOTPCode
 		}
 		if err := tx.Where("user_id = ?", claims.UserID).Delete(&model.TOTPRecoveryCode{}).Error; err != nil {
 			return err
 		}
 		return tx.CreateInBatches(&rows, 8).Error
 	})
+	if errors.Is(txErr, errInvalidTOTPCode) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, txErr)
+	}
 	if txErr != nil {
 		return nil, connect.NewError(connect.CodeInternal, txErr)
 	}
@@ -237,20 +374,38 @@ func (s *AuthService) DisableTotp(ctx context.Context, req *connect.Request[zerx
 	if !ok {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("authentication required"))
 	}
-	tt, err := gorm.G[model.UserTOTP](s.db).Where("user_id = ?", claims.UserID).First(ctx)
+	tt, err := lookupUserTOTP(ctx, s.db, claims.UserID)
 	if err != nil {
-		return connect.NewResponse(&zerxv1.DisableTotpResponse{}), nil //nolint:nilerr // already disabled
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if !tt.Enabled {
+		return connect.NewResponse(&zerxv1.DisableTotpResponse{}), nil
 	}
 	code := req.Msg.GetCode()
-	if !s.consumeTOTP(ctx, claims.UserID, tt.Secret, code) && !s.consumeRecoveryCode(ctx, claims.UserID, code) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("验证码错误"))
-	}
 	txErr := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("user_id = ?", claims.UserID).Delete(&model.UserTOTP{}).Error; err != nil {
+		verified, err := consumeTOTP(ctx, tx, tt, code)
+		if err == nil && !verified {
+			verified, err = consumeRecoveryCode(ctx, tx, claims.UserID, code)
+		}
+		if err != nil {
 			return err
+		}
+		if !verified {
+			return errInvalidTOTPCode
+		}
+		res := tx.Where("user_id = ? AND enabled = ? AND secret = ?", claims.UserID, true, tt.Secret).
+			Delete(&model.UserTOTP{})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return errInvalidTOTPCode
 		}
 		return tx.Where("user_id = ?", claims.UserID).Delete(&model.TOTPRecoveryCode{}).Error
 	})
+	if errors.Is(txErr, errInvalidTOTPCode) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, txErr)
+	}
 	if txErr != nil {
 		return nil, connect.NewError(connect.CodeInternal, txErr)
 	}

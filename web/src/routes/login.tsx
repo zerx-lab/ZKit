@@ -40,31 +40,47 @@ function LoginPage() {
   const loginMutation = useMutation(login);
   const [showCaptcha, setShowCaptcha] = useState(false);
   const [captchaCode, setCaptchaCode] = useState("");
-  const [totpRequired, setTotpRequired] = useState(false);
   const [totpCode, setTotpCode] = useState("");
   // Store email/password for the second TOTP step
   const [pendingCreds, setPendingCreds] = useState<{ email: string; password: string } | null>(null);
 
-  const captchaQuery = useQuery(getCaptcha, undefined, { enabled: showCaptcha });
-  const captchaImage = captchaQuery.data?.imageBase64 ?? "";
-  const captchaIdFromQuery = captchaQuery.data?.captchaId ?? "";
+  const captchaQuery = useQuery(getCaptcha, undefined, { enabled: showCaptcha, staleTime: Infinity, gcTime: 0 });
+  const captchaId = showCaptcha && !captchaQuery.isError ? captchaQuery.data?.captchaId : undefined;
+  const captchaReady = !!captchaId && !captchaQuery.isFetching;
+  const submitPending = loginMutation.isPending || (showCaptcha && !captchaReady);
   const siteQuery = useQuery(getSiteSettings, {});
   const registerOpen = siteQuery.data?.registerOpen ?? false;
 
   const emailSchema = z.email(t("validation.email"));
   const passwordSchema = z.string().min(8, t("validation.passwordMin"));
 
+  const refreshCaptcha = () => {
+    setCaptchaCode("");
+    if (showCaptcha) {
+      void captchaQuery.refetch();
+    } else {
+      setShowCaptcha(true);
+    }
+  };
+
+  const loginFailed = (err: unknown) => {
+    refreshCaptcha();
+    toast.error(err instanceof ConnectError ? err.message : t("login.failed"));
+  };
+
   const doLogin = async (email: string, password: string, totp: string) => {
+    if (submitPending) return;
     const res = await loginMutation.mutateAsync({
       email,
       password,
-      captchaId: captchaIdFromQuery,
+      captchaId,
       captchaCode,
       totpCode: totp,
     });
     if (res.totpRequired) {
       setPendingCreds({ email, password });
-      setTotpRequired(true);
+      // The password step consumed its challenge. The next request needs its own.
+      if (showCaptcha) refreshCaptcha();
       return;
     }
     auth.setTokens(res.accessToken, res.refreshToken, res.sessionId);
@@ -78,10 +94,7 @@ function LoginPage() {
       try {
         await doLogin(value.email, value.password, "");
       } catch (err) {
-        setShowCaptcha(true);
-        setCaptchaCode("");
-        void captchaQuery.refetch();
-        toast.error(err instanceof ConnectError ? err.message : t("login.failed"));
+        loginFailed(err);
       }
     },
   });
@@ -92,9 +105,42 @@ function LoginPage() {
     try {
       await doLogin(pendingCreds.email, pendingCreds.password, totpCode);
     } catch (err) {
-      toast.error(err instanceof ConnectError ? err.message : t("login.failed"));
+      loginFailed(err);
     }
   };
+
+  const captchaField = showCaptcha && (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor="captcha">{t("login.captchaLabel")}</Label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          id="captcha"
+          name="captcha"
+          wrapperClassName="flex-1 basis-28"
+          autoComplete="off"
+          inputMode="numeric"
+          placeholder={t("login.captchaPlaceholder")}
+          required
+          disabled={!captchaReady || loginMutation.isPending}
+          value={captchaCode}
+          onChange={(e) => setCaptchaCode(e.target.value)}
+        />
+        {captchaReady && captchaQuery.data?.imageBase64 && (
+          <img src={captchaQuery.data.imageBase64} alt="" className="h-8 rounded-sm border object-contain" />
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t("login.captchaRefresh")}
+          disabled={captchaQuery.isFetching || loginMutation.isPending}
+          onClick={refreshCaptcha}
+        >
+          <RefreshCwIcon className="size-4" />
+        </Button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="flex min-h-svh flex-col items-center gap-4 bg-background p-4">
@@ -113,35 +159,36 @@ function LoginPage() {
           <CardDescription>{t("login.subtitle")}</CardDescription>
         </CardHeader>
         <CardContent className="px-6">
-          {totpRequired ? (
+          {pendingCreds ? (
             /* TOTP step */
-            <form className="flex flex-col gap-4" onSubmit={handleTotpSubmit}>
+            <form method="post" className="flex flex-col gap-4" onSubmit={handleTotpSubmit}>
               <p className="text-sm text-muted-foreground">{t("login.totpPrompt")}</p>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="totp">{t("login.totpLabel")}</Label>
                 <Input
                   id="totp"
+                  name="totp"
                   autoFocus
                   autoComplete="one-time-code"
-                  inputMode="numeric"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                  minLength={6}
                   placeholder={t("login.totpPlaceholder")}
                   value={totpCode}
                   onChange={(e) => setTotpCode(e.target.value)}
                 />
               </div>
-              <Button
-                type="submit"
-                className="mt-1 w-full"
-                disabled={loginMutation.isPending || totpCode.length < 6}
-              >
+              {captchaField}
+              <Button type="submit" className="mt-1 w-full" disabled={submitPending}>
                 {loginMutation.isPending ? t("login.submitting") : t("common.signIn")}
               </Button>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
+                disabled={loginMutation.isPending}
                 onClick={() => {
-                  setTotpRequired(false);
                   setPendingCreds(null);
                   setTotpCode("");
                 }}
@@ -152,6 +199,7 @@ function LoginPage() {
           ) : (
             /* Normal login step */
             <form
+              method="post"
               className="flex flex-col gap-4"
               onSubmit={(e) => {
                 e.preventDefault();
@@ -166,6 +214,7 @@ function LoginPage() {
                       <Label htmlFor={field.name}>{t("common.email")}</Label>
                       <Input
                         id={field.name}
+                        name={field.name}
                         type="email"
                         autoComplete="username"
                         placeholder="you@example.com"
@@ -187,6 +236,7 @@ function LoginPage() {
                       <Label htmlFor={field.name}>{t("common.password")}</Label>
                       <Input
                         id={field.name}
+                        name={field.name}
                         type="password"
                         autoComplete="current-password"
                         value={field.state.value}
@@ -199,43 +249,9 @@ function LoginPage() {
                 }}
               </form.Field>
 
-              {showCaptcha && (
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="captcha">{t("login.captchaLabel")}</Label>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Input
-                      id="captcha"
-                      wrapperClassName="flex-1 basis-28"
-                      autoComplete="off"
-                      placeholder={t("login.captchaPlaceholder")}
-                      value={captchaCode}
-                      onChange={(e) => setCaptchaCode(e.target.value)}
-                    />
-                    {captchaImage ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        aria-label={t("login.captchaRefresh")}
-                        className="px-0"
-                        onClick={() => void captchaQuery.refetch()}
-                      >
-                        <img src={captchaImage} alt="" className="h-full rounded-sm object-contain" />
-                      </Button>
-                    ) : null}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t("login.captchaRefresh")}
-                      onClick={() => void captchaQuery.refetch()}
-                    >
-                      <RefreshCwIcon className="size-4" />
-                    </Button>
-                  </div>
-                </div>
-              )}
+              {captchaField}
 
-              <Button type="submit" className="mt-1 w-full" disabled={loginMutation.isPending}>
+              <Button type="submit" className="mt-1 w-full" disabled={submitPending}>
                 {loginMutation.isPending ? t("login.submitting") : t("common.signIn")}
               </Button>
               <Link to="/forgot-password" className="self-center text-sm text-primary underline-offset-4 hover:underline">

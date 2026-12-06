@@ -1,5 +1,4 @@
-// Package mailer sends transactional email via SMTP. When SMTP is disabled the
-// message is logged instead (useful in development).
+// Package mailer sends transactional email via SMTP.
 package mailer
 
 import (
@@ -22,13 +21,23 @@ func NewMailer(cfg config.SMTPConfig, logger *slog.Logger) *Mailer {
 	return &Mailer{cfg: cfg, logger: logger}
 }
 
-// Send delivers an HTML email. When SMTP is disabled it logs and returns nil so
-// flows depending on email still succeed in development.
-func (m *Mailer) Send(ctx context.Context, to, subject, htmlBody string) error {
-	if !m.cfg.Enabled {
-		m.logger.Info("smtp disabled, email skipped", "to", to, "subject", subject, "body", htmlBody)
+// Enabled reports whether SMTP is configured to send messages.
+func (m *Mailer) Enabled() bool { return m.cfg.Enabled }
+
+// Send delivers an HTML email or skips delivery when SMTP is disabled.
+func (m *Mailer) Send(ctx context.Context, to, subject, htmlBody string) (sendErr error) {
+	if !m.Enabled() {
+		m.logger.InfoContext(ctx, "smtp disabled, email skipped")
 		return nil
 	}
+
+	stage := "message"
+	defer func() {
+		if sendErr != nil {
+			// SMTP replies can contain message data. Log the failed stage only.
+			m.logger.ErrorContext(ctx, "smtp delivery failed", "stage", stage)
+		}
+	}()
 
 	msg := mail.NewMsg()
 	if m.cfg.FromName != "" {
@@ -44,6 +53,7 @@ func (m *Mailer) Send(ctx context.Context, to, subject, htmlBody string) error {
 	msg.Subject(subject)
 	msg.SetBodyString(mail.TypeTextHTML, htmlBody)
 
+	stage = "configuration"
 	client, err := mail.NewClient(m.cfg.Host,
 		mail.WithPort(m.cfg.Port),
 		mail.WithSMTPAuth(mail.SMTPAuthPlain),
@@ -54,5 +64,6 @@ func (m *Mailer) Send(ctx context.Context, to, subject, htmlBody string) error {
 		return err
 	}
 
+	stage = "delivery"
 	return client.DialAndSendWithContext(ctx, msg)
 }

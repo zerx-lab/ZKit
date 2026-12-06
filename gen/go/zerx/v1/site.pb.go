@@ -22,6 +22,56 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type SiteSettingsUpdateScope int32
+
+const (
+	// Legacy behavior: replace both sections.
+	SiteSettingsUpdateScope_SITE_SETTINGS_UPDATE_SCOPE_UNSPECIFIED  SiteSettingsUpdateScope = 0
+	SiteSettingsUpdateScope_SITE_SETTINGS_UPDATE_SCOPE_IDENTITY     SiteSettingsUpdateScope = 1
+	SiteSettingsUpdateScope_SITE_SETTINGS_UPDATE_SCOPE_REGISTRATION SiteSettingsUpdateScope = 2
+)
+
+// Enum value maps for SiteSettingsUpdateScope.
+var (
+	SiteSettingsUpdateScope_name = map[int32]string{
+		0: "SITE_SETTINGS_UPDATE_SCOPE_UNSPECIFIED",
+		1: "SITE_SETTINGS_UPDATE_SCOPE_IDENTITY",
+		2: "SITE_SETTINGS_UPDATE_SCOPE_REGISTRATION",
+	}
+	SiteSettingsUpdateScope_value = map[string]int32{
+		"SITE_SETTINGS_UPDATE_SCOPE_UNSPECIFIED":  0,
+		"SITE_SETTINGS_UPDATE_SCOPE_IDENTITY":     1,
+		"SITE_SETTINGS_UPDATE_SCOPE_REGISTRATION": 2,
+	}
+)
+
+func (x SiteSettingsUpdateScope) Enum() *SiteSettingsUpdateScope {
+	p := new(SiteSettingsUpdateScope)
+	*p = x
+	return p
+}
+
+func (x SiteSettingsUpdateScope) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SiteSettingsUpdateScope) Descriptor() protoreflect.EnumDescriptor {
+	return file_zerx_v1_site_proto_enumTypes[0].Descriptor()
+}
+
+func (SiteSettingsUpdateScope) Type() protoreflect.EnumType {
+	return &file_zerx_v1_site_proto_enumTypes[0]
+}
+
+func (x SiteSettingsUpdateScope) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SiteSettingsUpdateScope.Descriptor instead.
+func (SiteSettingsUpdateScope) EnumDescriptor() ([]byte, []int) {
+	return file_zerx_v1_site_proto_rawDescGZIP(), []int{0}
+}
+
 type SiteSettings struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Name   string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -29,7 +79,7 @@ type SiteSettings struct {
 	Domain string                 `protobuf:"bytes,3,opt,name=domain,proto3" json:"domain,omitempty"`
 	// Stored admin switch. Absent or empty means open; only explicit false closes.
 	RegisterEnabled bool `protobuf:"varint,4,opt,name=register_enabled,json=registerEnabled,proto3" json:"register_enabled,omitempty"`
-	// Computed: register_enabled || the user table is empty (first-admin bootstrap).
+	// Computed from registration policy and whether first-admin bootstrap is available.
 	RegisterOpen bool `protobuf:"varint,5,opt,name=register_open,json=registerOpen,proto3" json:"register_open,omitempty"`
 	// Role assigned to self-registered users after bootstrap. Empty means "user".
 	RegisterDefaultRole string `protobuf:"bytes,6,opt,name=register_default_role,json=registerDefaultRole,proto3" json:"register_default_role,omitempty"`
@@ -152,8 +202,10 @@ type UpdateSiteSettingsRequest struct {
 	Domain              string                 `protobuf:"bytes,3,opt,name=domain,proto3" json:"domain,omitempty"`
 	RegisterEnabled     bool                   `protobuf:"varint,4,opt,name=register_enabled,json=registerEnabled,proto3" json:"register_enabled,omitempty"`
 	RegisterDefaultRole string                 `protobuf:"bytes,5,opt,name=register_default_role,json=registerDefaultRole,proto3" json:"register_default_role,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Limit writes to one settings section. Omit to replace both sections.
+	Scope         SiteSettingsUpdateScope `protobuf:"varint,6,opt,name=scope,proto3,enum=zerx.v1.SiteSettingsUpdateScope" json:"scope,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateSiteSettingsRequest) Reset() {
@@ -221,6 +273,13 @@ func (x *UpdateSiteSettingsRequest) GetRegisterDefaultRole() string {
 	return ""
 }
 
+func (x *UpdateSiteSettingsRequest) GetScope() SiteSettingsUpdateScope {
+	if x != nil {
+		return x.Scope
+	}
+	return SiteSettingsUpdateScope_SITE_SETTINGS_UPDATE_SCOPE_UNSPECIFIED
+}
+
 var File_zerx_v1_site_proto protoreflect.FileDescriptor
 
 const file_zerx_v1_site_proto_rawDesc = "" +
@@ -233,13 +292,18 @@ const file_zerx_v1_site_proto_rawDesc = "" +
 	"\x10register_enabled\x18\x04 \x01(\bR\x0fregisterEnabled\x12#\n" +
 	"\rregister_open\x18\x05 \x01(\bR\fregisterOpen\x12;\n" +
 	"\x15register_default_role\x18\x06 \x01(\tB\a\xbaH\x04r\x02\x18@R\x13registerDefaultRole\"\x18\n" +
-	"\x16GetSiteSettingsRequest\"\xe1\x01\n" +
+	"\x16GetSiteSettingsRequest\"\xa3\x02\n" +
 	"\x19UpdateSiteSettingsRequest\x12\x1c\n" +
 	"\x04name\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\x04name\x12\x1c\n" +
 	"\x04logo\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x04R\x04logo\x12 \n" +
 	"\x06domain\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x02R\x06domain\x12)\n" +
 	"\x10register_enabled\x18\x04 \x01(\bR\x0fregisterEnabled\x12;\n" +
-	"\x15register_default_role\x18\x05 \x01(\tB\a\xbaH\x04r\x02\x18@R\x13registerDefaultRole2\xb1\x01\n" +
+	"\x15register_default_role\x18\x05 \x01(\tB\a\xbaH\x04r\x02\x18@R\x13registerDefaultRole\x12@\n" +
+	"\x05scope\x18\x06 \x01(\x0e2 .zerx.v1.SiteSettingsUpdateScopeB\b\xbaH\x05\x82\x01\x02\x10\x01R\x05scope*\x9b\x01\n" +
+	"\x17SiteSettingsUpdateScope\x12*\n" +
+	"&SITE_SETTINGS_UPDATE_SCOPE_UNSPECIFIED\x10\x00\x12'\n" +
+	"#SITE_SETTINGS_UPDATE_SCOPE_IDENTITY\x10\x01\x12+\n" +
+	"'SITE_SETTINGS_UPDATE_SCOPE_REGISTRATION\x10\x022\xb1\x01\n" +
 	"\x13SiteSettingsService\x12I\n" +
 	"\x0fGetSiteSettings\x12\x1f.zerx.v1.GetSiteSettingsRequest\x1a\x15.zerx.v1.SiteSettings\x12O\n" +
 	"\x12UpdateSiteSettings\x12\".zerx.v1.UpdateSiteSettingsRequest\x1a\x15.zerx.v1.SiteSettingsB0Z.github.com/zerx-lab/zkit/gen/go/zerx/v1;zerxv1b\x06proto3"
@@ -256,22 +320,25 @@ func file_zerx_v1_site_proto_rawDescGZIP() []byte {
 	return file_zerx_v1_site_proto_rawDescData
 }
 
+var file_zerx_v1_site_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_zerx_v1_site_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_zerx_v1_site_proto_goTypes = []any{
-	(*SiteSettings)(nil),              // 0: zerx.v1.SiteSettings
-	(*GetSiteSettingsRequest)(nil),    // 1: zerx.v1.GetSiteSettingsRequest
-	(*UpdateSiteSettingsRequest)(nil), // 2: zerx.v1.UpdateSiteSettingsRequest
+	(SiteSettingsUpdateScope)(0),      // 0: zerx.v1.SiteSettingsUpdateScope
+	(*SiteSettings)(nil),              // 1: zerx.v1.SiteSettings
+	(*GetSiteSettingsRequest)(nil),    // 2: zerx.v1.GetSiteSettingsRequest
+	(*UpdateSiteSettingsRequest)(nil), // 3: zerx.v1.UpdateSiteSettingsRequest
 }
 var file_zerx_v1_site_proto_depIdxs = []int32{
-	1, // 0: zerx.v1.SiteSettingsService.GetSiteSettings:input_type -> zerx.v1.GetSiteSettingsRequest
-	2, // 1: zerx.v1.SiteSettingsService.UpdateSiteSettings:input_type -> zerx.v1.UpdateSiteSettingsRequest
-	0, // 2: zerx.v1.SiteSettingsService.GetSiteSettings:output_type -> zerx.v1.SiteSettings
-	0, // 3: zerx.v1.SiteSettingsService.UpdateSiteSettings:output_type -> zerx.v1.SiteSettings
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	0, // 0: zerx.v1.UpdateSiteSettingsRequest.scope:type_name -> zerx.v1.SiteSettingsUpdateScope
+	2, // 1: zerx.v1.SiteSettingsService.GetSiteSettings:input_type -> zerx.v1.GetSiteSettingsRequest
+	3, // 2: zerx.v1.SiteSettingsService.UpdateSiteSettings:input_type -> zerx.v1.UpdateSiteSettingsRequest
+	1, // 3: zerx.v1.SiteSettingsService.GetSiteSettings:output_type -> zerx.v1.SiteSettings
+	1, // 4: zerx.v1.SiteSettingsService.UpdateSiteSettings:output_type -> zerx.v1.SiteSettings
+	3, // [3:5] is the sub-list for method output_type
+	1, // [1:3] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_zerx_v1_site_proto_init() }
@@ -284,13 +351,14 @@ func file_zerx_v1_site_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zerx_v1_site_proto_rawDesc), len(file_zerx_v1_site_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_zerx_v1_site_proto_goTypes,
 		DependencyIndexes: file_zerx_v1_site_proto_depIdxs,
+		EnumInfos:         file_zerx_v1_site_proto_enumTypes,
 		MessageInfos:      file_zerx_v1_site_proto_msgTypes,
 	}.Build()
 	File_zerx_v1_site_proto = out.File

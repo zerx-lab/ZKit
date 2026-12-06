@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -22,7 +24,12 @@ func TestImportUsersWorkbook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&model.Role{}, &model.User{}, &model.UserRole{}); err != nil {
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.SetMaxOpenConns(1)
+	if err := db.AutoMigrate(&model.OperationLog{}, &model.Role{}, &model.User{}, &model.UserRole{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, code := range []string{model.RoleUser, model.RoleAdmin} {
@@ -42,7 +49,9 @@ func TestImportUsersWorkbook(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("download template: %d", rec.Code)
 	}
-	importFile := importUsersHandler(issuer, nil, db, auth.NewPolicy(config.PasswordPolicyConfig{MinLength: 8}))
+	writer := newOpLogWriter(db, slog.Default())
+	t.Cleanup(func() { _ = writer.Close(context.Background()) })
+	importFile := importUsersHandler(issuer, nil, db, auth.NewPolicy(config.PasswordPolicyConfig{MinLength: 8}), writer)
 	post := func(content string) importSummary {
 		t.Helper()
 		res := postUpload(t, importFile, token, "users.xlsx", content)
@@ -75,6 +84,21 @@ func TestImportUsersWorkbook(t *testing.T) {
 	summary := post(buf.String())
 	if summary.Created != 1 || len(summary.Failed) != 2 || summary.Failed[0].Row != 3 || summary.Failed[1].Row != 4 || summary.Failed[0].Reason == "" || summary.Failed[1].Reason == "" {
 		t.Fatalf("unexpected import summary: %+v", summary)
+	}
+	if err := writer.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var entries []model.OperationLog
+	if err := db.Order("id ASC").Find(&entries).Error; err != nil || len(entries) != 2 {
+		t.Fatalf("import operation logs = %v, err = %v", entries, err)
+	}
+	for _, entry := range entries {
+		if entry.UserID != 1 || entry.Method != "ImportUsers" {
+			t.Fatalf("unexpected import audit: %+v", entry)
+		}
+	}
+	if entries[0].Status != "ok" || entries[1].Status != "partial" || entries[1].Detail != `{"created":1,"failed":2}` {
+		t.Fatalf("unexpected row outcomes: %+v", entries)
 	}
 	var emails []string
 	if err := db.Model(&model.User{}).Pluck("email", &emails).Error; err != nil || !slices.Equal(emails, []string{"valid@example.com"}) {

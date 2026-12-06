@@ -197,9 +197,16 @@ func newExportTestHandler(t *testing.T, db *gorm.DB, grants map[string]string) (
 	if err != nil {
 		t.Fatalf("create export enforcer: %v", err)
 	}
-	for role, procedure := range grants {
-		if _, err := enforcer.AddPolicy(role, procedure); err != nil {
-			t.Fatalf("grant %s to %s: %v", procedure, role, err)
+	if len(grants) > 0 {
+		if err := casbin.UpdatePolicies(t.Context(), db, func(tx *gorm.DB) error {
+			for role, procedure := range grants {
+				if err := casbin.SetRoleProcedures(tx, role, []string{procedure}); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("set export grants: %v", err)
 		}
 	}
 	issuer := auth.NewIssuer(config.JWTConfig{Secret: "test", AccessTTL: time.Minute})

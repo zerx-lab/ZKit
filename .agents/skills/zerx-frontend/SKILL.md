@@ -74,6 +74,9 @@ description: "ZKit 前端开发规约(React 19 + TanStack + connect-query + Zod4
 - 判定源 `web/src/lib/permissions.tsx`:`usePermissions().can(code)` = `roles.includes("admin") || codes.has(code)`(`roles: string[]` 多角色;接口 `PermissionContextValue{ roles, can, isLoading }`,`isLoading` = `me` 或 `getUserButtons` 任一 `isPending`,页面据此渲染骨架而非误判无权限;`me` 返 `user.roles`);数据来自 `me` + `getUserButtons` query。
 - 真正鉴权在同名 procedure 的 Casbin 策略上,见 `skill://zerx-authz`。
 
+## 网站设置
+- `UpdateSiteSettings` 用 `scope` 指定当前编辑栏。带 scope 的请求只保存该栏字段；旧客户端省略 scope 时保存全部字段。
+
 ## lib 速查
 - `transport.ts`:`transport`、`authedFetch(input, init?)`(401 single-flight 刷新→重试一次→失败清 token 跳登录)。
 - `query-client.ts`:`queryClient`(staleTime 30s, gcTime 5min, retry 1)。

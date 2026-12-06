@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	casbinlib "github.com/casbin/casbin/v3"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 
@@ -32,7 +31,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-func newEnforcer(t *testing.T, db *gorm.DB) *casbinlib.SyncedCachedEnforcer {
+func newEnforcer(t *testing.T, db *gorm.DB) *casbinpkg.Enforcer {
 	t.Helper()
 	e, err := casbinpkg.New(db)
 	if err != nil {
@@ -43,8 +42,8 @@ func newEnforcer(t *testing.T, db *gorm.DB) *casbinlib.SyncedCachedEnforcer {
 
 func TestRoleLifecycle(t *testing.T) {
 	db := newTestDB(t)
-	e := newEnforcer(t, db)
-	svc := NewRoleService(db, e)
+	newEnforcer(t, db)
+	svc := NewRoleService(db)
 	ctx := context.Background()
 
 	// List seeded roles (admin, user).
@@ -91,8 +90,8 @@ func TestRoleLifecycle(t *testing.T) {
 
 func TestDeleteRoleInUseRejected(t *testing.T) {
 	db := newTestDB(t)
-	e := newEnforcer(t, db)
-	svc := NewRoleService(db, e)
+	newEnforcer(t, db)
+	svc := NewRoleService(db)
 	ctx := context.Background()
 
 	created, err := svc.CreateRole(ctx, connect.NewRequest(&zerxv1.CreateRoleRequest{Code: "staff", Name: "Staff"}))
@@ -114,10 +113,9 @@ func TestDeleteRoleInUseRejected(t *testing.T) {
 	}
 }
 
-// fakeRequest is a minimal connect.AnyRequest for the casbin interceptor test.
-func enforceProc(t *testing.T, e *casbinlib.SyncedCachedEnforcer, role, proc string) bool {
+func enforceProc(t *testing.T, e *casbinpkg.Enforcer, role, proc string) bool {
 	t.Helper()
-	ok, err := e.Enforce(role, proc)
+	ok, err := e.Enforce(t.Context(), []string{role}, proc)
 	if err != nil {
 		t.Fatalf("Enforce: %v", err)
 	}
@@ -127,7 +125,7 @@ func enforceProc(t *testing.T, e *casbinlib.SyncedCachedEnforcer, role, proc str
 func TestSetRolePermissionsGrantsProcedure(t *testing.T) {
 	db := newTestDB(t)
 	e := newEnforcer(t, db)
-	svc := NewRoleService(db, e)
+	svc := NewRoleService(db)
 	ctx := context.Background()
 
 	if _, err := svc.CreateRole(ctx, connect.NewRequest(&zerxv1.CreateRoleRequest{Code: "editor", Name: "Editor"})); err != nil {

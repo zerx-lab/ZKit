@@ -1,5 +1,5 @@
 import { ConnectError } from "@connectrpc/connect";
-import { useMutation, useQuery } from "@connectrpc/connect-query";
+import { createConnectQueryKey, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "@tanstack/react-form";
 import { createFileRoute } from "@tanstack/react-router";
@@ -27,6 +27,7 @@ import {
   setupTotp,
   updateProfile,
 } from "@/gen/zerx/v1/auth-AuthService_connectquery";
+import type { MeResponse } from "@/gen/zerx/v1/auth_pb";
 import { firstErrorMessage } from "@/lib/form";
 import { useI18n } from "@/lib/i18n";
 import { authedFetch } from "@/lib/transport";
@@ -78,8 +79,10 @@ function ProfilePage() {
 function ProfileForm({ user }: { user: { nickname: string; avatar: string; phone: string } }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
+  const transport = useTransport();
   const mutation = useMutation(updateProfile);
-  const [avatarUrl, setAvatarUrl] = useState(user.avatar);
+  const [avatarDraft, setAvatarDraft] = useState<{ value: string; preview: string }>();
+  const avatarUrl = avatarDraft?.preview ?? user.avatar;
   const [uploading, setUploading] = useState(false);
   const avatarInput = useRef<HTMLInputElement>(null);
 
@@ -96,11 +99,14 @@ function ProfileForm({ user }: { user: { nickname: string; avatar: string; phone
     },
     onSubmit: async ({ value }) => {
       try {
-        await mutation.mutateAsync({
+        const saved = await mutation.mutateAsync({
           nickname: value.nickname,
-          avatar: avatarUrl,
+          avatar: avatarDraft?.value ?? user.avatar,
           phone: value.phone,
         });
+        const queryKey = createConnectQueryKey({ schema: me, transport, cardinality: "finite" });
+        queryClient.setQueriesData<MeResponse>({ queryKey }, (data) => data && { ...data, user: saved });
+        setAvatarDraft(undefined);
         await queryClient.invalidateQueries();
         toast.success(t("profile.savedToast"));
       } catch (err) {
@@ -110,6 +116,7 @@ function ProfileForm({ user }: { user: { nickname: string; avatar: string; phone
   });
 
   const handleAvatarUpload = async (file: File) => {
+    if (uploading || mutation.isPending) return;
     setUploading(true);
     try {
       const fd = new FormData();
@@ -117,8 +124,8 @@ function ProfileForm({ user }: { user: { nickname: string; avatar: string; phone
       fd.append("visibility", "authenticated");
       const res = await authedFetch("/api/upload", { method: "POST", body: fd });
       if (!res.ok) throw new Error(await res.text());
-      const json = (await res.json()) as { url: string };
-      setAvatarUrl(json.url);
+      const { key, url } = (await res.json()) as { key: string; url: string };
+      setAvatarDraft({ value: key, preview: url });
     } catch (err) {
       toast.error((err instanceof Error && err.message) || t("profile.avatarUploadFailed"));
     } finally {
@@ -133,7 +140,7 @@ function ProfileForm({ user }: { user: { nickname: string; avatar: string; phone
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            void form.handleSubmit();
+            if (!uploading && !mutation.isPending) void form.handleSubmit();
           }}
         >
           <div className="flex flex-col gap-2">
@@ -142,19 +149,23 @@ function ProfileForm({ user }: { user: { nickname: string; avatar: string; phone
               {avatarUrl && <img src={avatarUrl} alt="" className="size-8 shrink-0 rounded-full border object-cover" />}
               <Input
                 id="profile-avatar"
+                name="avatar"
                 value={avatarUrl}
-                onChange={(e) => setAvatarUrl(e.target.value)}
+                onChange={(e) => setAvatarDraft({ value: e.target.value, preview: e.target.value })}
                 placeholder="https://…"
-                readOnly={uploading}
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                readOnly={uploading || mutation.isPending}
                 wrapperClassName="w-auto min-w-28 flex-1"
               />
-              <Button type="button" variant="outline" disabled={uploading} onClick={() => avatarInput.current?.click()}>
+              <Button type="button" variant="outline" disabled={uploading || mutation.isPending} onClick={() => avatarInput.current?.click()}>
                 {uploading ? t("filePage.uploading") : t("profile.avatarUpload")}
               </Button>
               <input
                 ref={avatarInput}
                 type="file"
-                accept="image/*"
+                accept=".png,.jpg,.jpeg,.gif,.webp"
                 aria-label={t("profile.avatarUpload")}
                 hidden
                 onChange={(e) => {
@@ -336,8 +347,9 @@ type TotpStep = "idle" | "setup" | "activated";
 function TwoFactorSection({ totpEnabled }: { totpEnabled: boolean }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
-  const setupMutation = useMutation(setupTotp);
-  const activateMutation = useMutation(activateTotp);
+  const transport = useTransport();
+  const setupMutation = useMutation(setupTotp, { gcTime: 0 });
+  const activateMutation = useMutation(activateTotp, { gcTime: 0 });
   const disableMutation = useMutation(disableTotp);
 
   const [step, setStep] = useState<TotpStep>("idle");
@@ -347,6 +359,13 @@ function TwoFactorSection({ totpEnabled }: { totpEnabled: boolean }) {
   const [disableCode, setDisableCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const [showDisable, setShowDisable] = useState(false);
+
+  const updateTotpStatus = (totpEnabled: boolean) => {
+    const queryKey = createConnectQueryKey({ schema: me, transport, cardinality: "finite" });
+    queryClient.setQueriesData<MeResponse>({ queryKey }, (data) =>
+      data?.user ? { ...data, user: { ...data.user, totpEnabled } } : data,
+    );
+  };
 
   const handleSetup = async () => {
     try {
@@ -364,7 +383,11 @@ function TwoFactorSection({ totpEnabled }: { totpEnabled: boolean }) {
       const res = await activateMutation.mutateAsync({ code });
       setRecoveryCodes(res.recoveryCodes);
       setStep("activated");
-      await queryClient.invalidateQueries();
+      setSecret("");
+      setQrBase64("");
+      setCode("");
+      setupMutation.reset();
+      updateTotpStatus(true);
       toast.success(t("profile.activatedToast"));
     } catch (err) {
       toast.error(err instanceof ConnectError ? err.message : t("register.failed"));
@@ -376,7 +399,7 @@ function TwoFactorSection({ totpEnabled }: { totpEnabled: boolean }) {
       await disableMutation.mutateAsync({ code: disableCode });
       setShowDisable(false);
       setDisableCode("");
-      await queryClient.invalidateQueries();
+      updateTotpStatus(false);
       toast.success(t("profile.disabledToast"));
     } catch (err) {
       toast.error(err instanceof ConnectError ? err.message : t("register.failed"));
@@ -389,7 +412,29 @@ function TwoFactorSection({ totpEnabled }: { totpEnabled: boolean }) {
         <CardDescription>{t("profile.twoFactorDesc")}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4 px-4">
-        {totpEnabled ? (
+        {step === "activated" ? (
+          <div className="flex flex-col gap-3">
+            <p className="font-medium">{t("profile.recoveryCodes")}</p>
+            <p className="text-sm text-muted-foreground">{t("profile.recoveryCodesDesc")}</p>
+            <div className="grid grid-cols-2 gap-1 rounded-sm border bg-muted p-3 font-mono text-sm">
+              {recoveryCodes.map((c) => (
+                <span key={c} className="wrap-anywhere">{c}</span>
+              ))}
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              className="w-fit"
+              onClick={() => {
+                setRecoveryCodes([]);
+                activateMutation.reset();
+                setStep("idle");
+              }}
+            >
+              {t("common.confirm")}
+            </Button>
+          </div>
+        ) : totpEnabled ? (
           /* Already enabled */
           <>
             <p className="text-sm font-medium">{t("profile.twoFactorEnabled")}</p>
@@ -441,7 +486,7 @@ function TwoFactorSection({ totpEnabled }: { totpEnabled: boolean }) {
               {t("profile.enableBtn")}
             </Button>
           </>
-        ) : step === "setup" ? (
+        ) : (
           /* QR step */
           <div className="flex flex-col gap-4 max-w-sm">
             <p className="text-sm text-muted-foreground">{t("profile.setupStep1")}</p>
@@ -471,17 +516,6 @@ function TwoFactorSection({ totpEnabled }: { totpEnabled: boolean }) {
               >
                 {t("profile.activateBtn")}
               </Button>
-            </div>
-          </div>
-        ) : (
-          /* Activated – show recovery codes once */
-          <div className="flex flex-col gap-3">
-            <p className="font-medium">{t("profile.recoveryCodes")}</p>
-            <p className="text-sm text-muted-foreground">{t("profile.recoveryCodesDesc")}</p>
-            <div className="grid grid-cols-2 gap-1 rounded-sm border bg-muted p-3 font-mono text-sm">
-              {recoveryCodes.map((c) => (
-                <span key={c} className="wrap-anywhere">{c}</span>
-              ))}
             </div>
           </div>
         )}

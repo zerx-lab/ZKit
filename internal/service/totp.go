@@ -7,6 +7,7 @@ import (
 
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
+	"gorm.io/gorm"
 
 	"github.com/zerx-lab/zkit/internal/model"
 )
@@ -41,17 +42,15 @@ func matchTOTPStep(secret, code string, now time.Time) (step int64, ok bool) {
 	return 0, false
 }
 
-// consumeTOTP validates code against secret and atomically advances
-// user_totps.last_used_step to the matching step. A code whose step is <= the
-// stored value (replay, or concurrent double-submit losing the race) is
-// rejected: the conditional UPDATE affects zero rows.
-func (s *AuthService) consumeTOTP(ctx context.Context, userID uint64, secret, code string) bool {
-	step, ok := matchTOTPStep(secret, code, time.Now())
+// consumeTOTP validates a code and advances the active factor's last-used step.
+// The conditional update rejects replays and enrollment changes after lookup.
+func consumeTOTP(ctx context.Context, db *gorm.DB, factor model.UserTOTP, code string) (bool, error) {
+	step, ok := matchTOTPStep(factor.Secret, code, time.Now())
 	if !ok {
-		return false
+		return false, nil
 	}
-	res := s.db.WithContext(ctx).Model(&model.UserTOTP{}).
-		Where("user_id = ? AND last_used_step < ?", userID, step).
+	res := db.WithContext(ctx).Model(&model.UserTOTP{}).
+		Where("user_id = ? AND secret = ? AND enabled = ? AND last_used_step < ?", factor.UserID, factor.Secret, true, step).
 		Update("last_used_step", step)
-	return res.Error == nil && res.RowsAffected == 1
+	return res.RowsAffected == 1, res.Error
 }

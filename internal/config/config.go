@@ -125,7 +125,7 @@ type PasswordPolicyConfig struct {
 	HistoryCount  int  `env:"PASSWORD_HISTORY_COUNT" envDefault:"3"`
 }
 
-// SMTPConfig configures outbound email. When disabled, emails are logged only.
+// SMTPConfig configures outbound email used by password recovery.
 type SMTPConfig struct {
 	Enabled  bool   `env:"SMTP_ENABLED" envDefault:"false"`
 	Host     string `env:"SMTP_HOST"`
@@ -146,10 +146,11 @@ type RateLimitConfig struct {
 
 // AuthConfig holds authentication hardening settings.
 type AuthConfig struct {
-	SingleSession    bool          `env:"AUTH_SINGLE_SESSION" envDefault:"false"`
-	CaptchaThreshold int           `env:"AUTH_CAPTCHA_THRESHOLD" envDefault:"2"`
-	LockThreshold    int           `env:"AUTH_LOCK_THRESHOLD" envDefault:"5"`
-	LockFor          time.Duration `env:"AUTH_LOCK_FOR" envDefault:"15m"`
+	SingleSession          bool          `env:"AUTH_SINGLE_SESSION" envDefault:"false"`
+	CaptchaThreshold       int           `env:"AUTH_CAPTCHA_THRESHOLD" envDefault:"2"`
+	LockThreshold          int           `env:"AUTH_LOCK_THRESHOLD" envDefault:"5"`
+	LockFor                time.Duration `env:"AUTH_LOCK_FOR" envDefault:"15m"`
+	DisablePublicBootstrap bool          `env:"AUTH_DISABLE_PUBLIC_BOOTSTRAP" envDefault:"false"`
 }
 
 // StorageConfig selects and configures object storage.

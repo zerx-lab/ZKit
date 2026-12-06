@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -43,7 +44,9 @@ func newUploadHandler(t *testing.T) (http.Handler, storage.Storage, string) {
 	if err != nil {
 		t.Fatalf("issue token: %v", err)
 	}
-	return uploadHandler(issuer, store, m, db), store, tok
+	writer := newOpLogWriter(db, slog.Default())
+	t.Cleanup(func() { _ = writer.Close(context.Background()) })
+	return uploadHandler(issuer, store, m, db, writer), store, tok
 }
 
 func postUpload(t *testing.T, h http.Handler, bearer, filename, body string) *httptest.ResponseRecorder {

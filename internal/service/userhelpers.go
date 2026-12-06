@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/png"
 
@@ -71,14 +72,18 @@ func totpEnabledByUserIDs(ctx context.Context, db *gorm.DB, ids []uint64) (map[u
 	return out, nil
 }
 
+func lookupUserTOTP(ctx context.Context, db *gorm.DB, userID uint64) (model.UserTOTP, error) {
+	t, err := gorm.G[model.UserTOTP](db).Where("user_id = ?", userID).First(ctx)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return model.UserTOTP{}, nil
+	}
+	return t, err
+}
+
 // userTOTPEnabled reports whether a single user has 2FA enabled.
 func userTOTPEnabled(ctx context.Context, db *gorm.DB, userID uint64) (bool, error) {
-	t, err := gorm.G[model.UserTOTP](db).Where("user_id = ?", userID).First(ctx)
-	if err != nil {
-		return false, nil //nolint:nilerr // absent row means disabled
-	}
-
-	return t.Enabled, nil
+	t, err := lookupUserTOTP(ctx, db, userID)
+	return t.Enabled, err
 }
 
 // rolesExist reports whether every code is present in the roles table.
@@ -107,12 +112,30 @@ func unique(in []string) []string {
 	return out
 }
 
-// onConflictUserTOTP upserts a UserTOTP row on its user_id primary key.
-func onConflictUserTOTP() clause.OnConflict {
-	return clause.OnConflict{
-		Columns:   []clause.Column{{Name: "user_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"secret", "enabled", "updated_at"}),
-	}
+// savePendingTOTP starts or replaces an unused enrollment without changing an active factor.
+func savePendingTOTP(ctx context.Context, db *gorm.DB, userID uint64, secret string) error {
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).
+			Create(&model.UserTOTP{UserID: userID, Secret: secret}).Error; err != nil {
+			return err
+		}
+		// Use a conditional UPDATE since MySQL does not support an upsert WHERE clause.
+		res := tx.Model(&model.UserTOTP{}).Where("user_id = ? AND enabled = ?", userID, false).
+			Updates(map[string]any{"secret": secret, "last_used_step": 0, "confirmed_at": nil})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			var factor model.UserTOTP
+			if err := tx.Select("enabled").Where("user_id = ?", userID).First(&factor).Error; err != nil {
+				return err
+			}
+			if factor.Enabled {
+				return errTOTPAlreadyEnabled
+			}
+		}
+		return nil
+	})
 }
 
 // encodePNG encodes an image to PNG bytes.

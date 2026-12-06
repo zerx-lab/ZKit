@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"connectrpc.com/connect"
-	casbinpkg "github.com/casbin/casbin/v3"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -18,25 +17,24 @@ import (
 
 // ApiService implements zerxv1connect.ApiServiceHandler.
 type ApiService struct {
-	db       *gorm.DB
-	enforcer *casbinpkg.SyncedCachedEnforcer
+	db *gorm.DB
 }
 
 var _ zerxv1connect.ApiServiceHandler = (*ApiService)(nil)
 
 // NewApiService constructs the API catalog handler.
-func NewApiService(db *gorm.DB, enforcer *casbinpkg.SyncedCachedEnforcer) *ApiService {
-	return &ApiService{db: db, enforcer: enforcer}
+func NewApiService(db *gorm.DB) *ApiService {
+	return &ApiService{db: db}
 }
 
 func (s *ApiService) ListApis(ctx context.Context, _ *connect.Request[zerxv1.ListApisRequest]) (*connect.Response[zerxv1.ListApisResponse], error) {
-	apis, err := gorm.G[model.API](s.db).Order("`group` ASC, procedure ASC").Find(ctx)
+	order := clause.OrderBy{Columns: []clause.OrderByColumn{
+		{Column: clause.Column{Name: "group"}},
+		{Column: clause.Column{Name: "procedure"}},
+	}}
+	apis, err := gorm.G[model.API](s.db, order).Find(ctx)
 	if err != nil {
-		// Fallback for engines where `group` quoting differs.
-		apis, err = gorm.G[model.API](s.db).Order("procedure ASC").Find(ctx)
-		if err != nil {
-			return nil, connect.NewError(connect.CodeInternal, err)
-		}
+		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
 	out := make([]*zerxv1.Api, 0, len(apis))
@@ -49,55 +47,51 @@ func (s *ApiService) ListApis(ctx context.Context, _ *connect.Request[zerxv1.Lis
 
 func (s *ApiService) SyncApis(ctx context.Context, _ *connect.Request[zerxv1.SyncApisRequest]) (*connect.Response[zerxv1.SyncApisResponse], error) {
 	procs := apispec.Procedures()
-	live := make(map[string]apispec.Proc, len(procs))
+	live := make([]string, 0, len(procs))
 	for _, p := range procs {
-		live[p.Procedure] = p
-	}
-
-	existing, err := gorm.G[model.API](s.db).Find(ctx)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	have := make(map[string]bool, len(existing))
-	for i := range existing {
-		have[existing[i].Procedure] = true
+		live = append(live, p.Procedure)
 	}
 
 	var added, removed int32
-
-	// Insert new procedures (skip existing to preserve admin edits).
-	newRows := make([]model.API, 0)
-	for _, p := range procs {
-		if !have[p.Procedure] {
-			newRows = append(newRows, model.API{
-				Procedure: p.Procedure,
-				Service:   p.Service,
-				Method:    p.Method,
-				Group:     shortServiceName(p.Service),
-			})
-			added++
+	if err := casbin.UpdatePolicies(ctx, s.db, func(tx *gorm.DB) error {
+		// Preserve admin edits on existing entries.
+		var existing []string
+		if err := tx.Model(&model.API{}).Pluck("procedure", &existing).Error; err != nil {
+			return err
 		}
-	}
-	if len(newRows) > 0 {
-		if err := s.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&newRows).Error; err != nil {
-			return nil, connect.NewError(connect.CodeInternal, err)
+		have := make(map[string]bool, len(existing))
+		for _, procedure := range existing {
+			have[procedure] = true
 		}
-	}
-
-	// Physically delete stale rows (the unique procedure index forbids soft
-	// delete + re-insert) and clear their casbin policies.
-	for i := range existing {
-		if _, ok := live[existing[i].Procedure]; !ok {
-			if err := s.db.WithContext(ctx).Unscoped().Where("id = ?", existing[i].ID).Delete(&model.API{}).Error; err != nil {
-				return nil, connect.NewError(connect.CodeInternal, err)
+		var newRows []model.API
+		for _, p := range procs {
+			if !have[p.Procedure] {
+				newRows = append(newRows, model.API{
+					Procedure: p.Procedure,
+					Service:   p.Service,
+					Method:    p.Method,
+					Group:     shortServiceName(p.Service),
+				})
 			}
-			if err := casbin.RemoveProcedure(s.enforcer, existing[i].Procedure); err != nil {
-				return nil, connect.NewError(connect.CodeInternal, err)
-			}
-			removed++
 		}
-	}
+		if len(newRows) > 0 {
+			result := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&newRows)
+			if result.Error != nil {
+				return result.Error
+			}
+			added = int32(result.RowsAffected)
+		}
 
+		// Physically delete stale rows so their unique procedure keys are reusable.
+		result := tx.Unscoped().Where("? NOT IN ?", clause.Column{Name: "procedure"}, live).Delete(&model.API{})
+		if result.Error != nil {
+			return result.Error
+		}
+		removed = int32(result.RowsAffected)
+		return casbin.RemoveOrphanProcedures(tx, live)
+	}); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 	return connect.NewResponse(&zerxv1.SyncApisResponse{Added: added, Removed: removed}), nil
 }
 
@@ -127,18 +121,19 @@ func (s *ApiService) UpdateApi(ctx context.Context, req *connect.Request[zerxv1.
 }
 
 func (s *ApiService) DeleteApi(ctx context.Context, req *connect.Request[zerxv1.DeleteApiRequest]) (*connect.Response[zerxv1.DeleteApiResponse], error) {
-	a, err := gorm.G[model.API](s.db).Where("id = ?", req.Msg.GetId()).First(ctx)
-	if err != nil {
+	if err := casbin.UpdatePolicies(ctx, s.db, func(tx *gorm.DB) error {
+		a, err := gorm.G[model.API](tx).Where("id = ?", req.Msg.GetId()).First(ctx)
+		if err != nil {
+			return err
+		}
+		if err := tx.Unscoped().Delete(&a).Error; err != nil {
+			return err
+		}
+		return casbin.RemoveProcedure(tx, a.Procedure)
+	}); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, connect.NewError(connect.CodeNotFound, errors.New("api not found"))
 		}
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
-	if err := s.db.WithContext(ctx).Unscoped().Where("id = ?", a.ID).Delete(&model.API{}).Error; err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	if err := casbin.RemoveProcedure(s.enforcer, a.Procedure); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 

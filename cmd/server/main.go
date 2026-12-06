@@ -35,6 +35,15 @@ func main() {
 		case "version":
 			fmt.Println(version)
 			return
+		case "admin":
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			err := runAdmin(ctx, os.Args[2:], os.Stdin, os.Stdout)
+			stop()
+			if err != nil {
+				_, _ = fmt.Fprintf(os.Stderr, "admin: %v\n", err)
+				os.Exit(1)
+			}
+			return
 		}
 	}
 	if err := run(); err != nil {

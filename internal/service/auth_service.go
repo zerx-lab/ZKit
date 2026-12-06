@@ -12,6 +12,7 @@ import (
 
 	zerxv1 "github.com/zerx-lab/zkit/gen/go/zerx/v1"
 	"github.com/zerx-lab/zkit/gen/go/zerx/v1/zerxv1connect"
+	"github.com/zerx-lab/zkit/internal/accounts"
 	"github.com/zerx-lab/zkit/internal/auth"
 	"github.com/zerx-lab/zkit/internal/captcha"
 	"github.com/zerx-lab/zkit/internal/clientip"
@@ -96,18 +97,25 @@ func (s *AuthService) Login(ctx context.Context, req *connect.Request[zerxv1.Log
 	}
 
 	// 2FA: if enabled, require a valid TOTP or recovery code.
-	tt, ttErr := gorm.G[model.UserTOTP](s.db).Where("user_id = ?", u.ID).First(ctx)
-	totpOn := ttErr == nil && tt.Enabled
-	if totpOn {
+	tt, err := lookupUserTOTP(ctx, s.db, u.ID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if tt.Enabled {
 		code := req.Msg.GetTotpCode()
 		if code == "" {
 			// Not a failure: prompt the client for the second factor.
 			return connect.NewResponse(&zerxv1.LoginResponse{TotpRequired: true}), nil
 		}
-		if !s.consumeTOTP(ctx, u.ID, tt.Secret, code) {
-			if !s.consumeRecoveryCode(ctx, u.ID, code) {
-				return nil, fail(u.ID, connect.NewError(connect.CodeUnauthenticated, errors.New("两步验证码错误")))
-			}
+		verified, err := consumeTOTP(ctx, s.db, tt, code)
+		if err == nil && !verified {
+			verified, err = consumeRecoveryCode(ctx, s.db, u.ID, code)
+		}
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		if !verified {
+			return nil, fail(u.ID, connect.NewError(connect.CodeUnauthenticated, errors.New("两步验证码错误")))
 		}
 	}
 
@@ -126,26 +134,26 @@ func (s *AuthService) Login(ctx context.Context, req *connect.Request[zerxv1.Log
 	return connect.NewResponse(&zerxv1.LoginResponse{
 		AccessToken:  access,
 		RefreshToken: refresh,
-		User:         toProtoUser(u, roles, totpOn, s.media),
+		User:         toProtoUser(u, roles, tt.Enabled, s.media),
 		SessionId:    sid,
 	}), nil
 }
 
 // consumeRecoveryCode marks a matching unused recovery code used and returns
 // whether one matched.
-func (s *AuthService) consumeRecoveryCode(ctx context.Context, userID uint64, code string) bool {
-	rows, err := gorm.G[model.TOTPRecoveryCode](s.db).Where("user_id = ? AND used_at IS NULL", userID).Find(ctx)
+func consumeRecoveryCode(ctx context.Context, db *gorm.DB, userID uint64, code string) (bool, error) {
+	rows, err := gorm.G[model.TOTPRecoveryCode](db).Where("user_id = ? AND used_at IS NULL", userID).Find(ctx)
 	if err != nil {
-		return false
+		return false, err
 	}
 	for i := range rows {
 		if auth.Verify(rows[i].CodeHash, code) == nil {
-			now := time.Now()
-			_ = s.db.WithContext(ctx).Model(&model.TOTPRecoveryCode{}).Where("id = ?", rows[i].ID).Update("used_at", now).Error
-			return true
+			res := db.WithContext(ctx).Model(&model.TOTPRecoveryCode{}).
+				Where("id = ? AND used_at IS NULL", rows[i].ID).Update("used_at", time.Now())
+			return res.RowsAffected == 1, res.Error
 		}
 	}
-	return false
+	return false, nil
 }
 
 // startSessionTx persists a UserSession (enforcing single-session if configured)
@@ -191,24 +199,16 @@ func (s *AuthService) startSessionTx(ctx context.Context, u model.User, roles []
 	return sid, access, refresh, nil
 }
 
-// Register creates an account. The first user becomes admin even when
-// registration is closed. Later sign-ups require the switch (default on) and
-// receive site.register_default_role (never admin).
+// Register creates the first administrator unless public bootstrap is disabled.
+// Later sign-ups require the site switch and receive a non-admin default role.
 func (s *AuthService) Register(ctx context.Context, req *connect.Request[zerxv1.RegisterRequest]) (*connect.Response[zerxv1.RegisterResponse], error) {
-	count, err := gorm.G[model.User](s.db).Count(ctx, "id")
+	initialized, err := accounts.Initialized(ctx, s.db)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	if count > 0 && !siteRegisterEnabled(s.param) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("registration is closed"))
-	}
-
-	_, err = gorm.G[model.User](s.db).Where("email = ?", req.Msg.GetEmail()).First(ctx)
-	switch {
-	case err == nil:
-		return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("email already in use"))
-	case !errors.Is(err, gorm.ErrRecordNotFound):
-		return nil, connect.NewError(connect.CodeInternal, err)
+	closed := connect.NewError(connect.CodeFailedPrecondition, errors.New("registration is closed"))
+	if (initialized && !siteRegisterEnabled(s.param)) || (!initialized && s.cfg.DisablePublicBootstrap) {
+		return nil, closed
 	}
 
 	if err := s.policy.Validate(req.Msg.GetPassword()); err != nil {
@@ -219,41 +219,78 @@ func (s *AuthService) Register(ctx context.Context, req *connect.Request[zerxv1.
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
-	roleCode := model.RoleAdmin
-	if count > 0 {
-		roleCode = siteRegisterDefaultRole(s.param)
-		if roleCode == model.RoleAdmin {
-			roleCode = model.RoleUser
-		} else if _, rerr := gorm.G[model.Role](s.db).Where("code = ?", roleCode).First(ctx); rerr != nil {
-			if !errors.Is(rerr, gorm.ErrRecordNotFound) {
-				return nil, connect.NewError(connect.CodeInternal, rerr)
-			}
-			roleCode = model.RoleUser
-		}
-	}
-
 	u := model.User{
 		Email:        req.Msg.GetEmail(),
 		Name:         req.Msg.GetName(),
 		PasswordHash: hash,
 		Status:       true,
 	}
+	ip, ua := clientip.Of(ctx, req), userAgent(req)
+	now := time.Now()
+	session := model.UserSession{
+		ID: uuid.NewString(), IP: ip, UserAgent: ua, CreatedAt: now, LastSeenAt: now,
+		ExpiresAt: now.Add(s.issuer.RefreshTTL()),
+	}
+	var roles []string
+	var access, refresh string
 	txErr := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&u).Error; err != nil {
+		if !initialized {
+			if err := accounts.LockAdminMembership(tx); err != nil {
+				return err
+			}
+			var err error
+			initialized, err = accounts.Initialized(ctx, tx)
+			if err != nil {
+				return err
+			}
+		}
+		if initialized && !siteRegisterEnabled(s.param) {
+			return closed
+		}
+		if err := accounts.Create(tx, &u); err != nil {
+			if errors.Is(err, gorm.ErrDuplicatedKey) {
+				return connect.NewError(connect.CodeAlreadyExists, errors.New("email already in use"))
+			}
 			return err
 		}
-		return tx.Create(&model.UserRole{UserID: u.ID, RoleCode: roleCode}).Error
+
+		roleCode := model.RoleAdmin
+		if initialized {
+			roleCode = siteRegisterDefaultRole(s.param)
+			if roleCode != model.RoleUser && roleCode != model.RoleAdmin {
+				role, err := gorm.G[model.Role](tx).Where("code = ?", roleCode).Take(ctx)
+				if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+					return err
+				}
+				roleCode = role.Code
+			}
+			if roleCode == "" || roleCode == model.RoleAdmin {
+				roleCode = model.RoleUser
+			}
+		}
+		if err := tx.Create(&model.UserRole{UserID: u.ID, RoleCode: roleCode}).Error; err != nil {
+			return err
+		}
+		if err := s.policy.RecordHistory(ctx, tx, u.ID, hash); err != nil {
+			return err
+		}
+		session.UserID = u.ID
+		if err := tx.Create(&session).Error; err != nil {
+			return err
+		}
+		roles = []string{roleCode}
+		access, err = s.issuer.IssueAccess(u.ID, roles)
+		if err != nil {
+			return err
+		}
+		refresh, err = s.issuer.IssueRefresh(u.ID, session.ID)
+		return err
 	})
 	if txErr != nil {
+		if connectErr, ok := errors.AsType[*connect.Error](txErr); ok {
+			return nil, connectErr
+		}
 		return nil, connect.NewError(connect.CodeInternal, txErr)
-	}
-	_ = s.policy.RecordHistory(ctx, s.db, u.ID, hash)
-
-	roles := []string{roleCode}
-	ip, ua := clientip.Of(ctx, req), userAgent(req)
-	sid, access, refresh, err := s.startSessionTx(ctx, u, roles, ip, ua)
-	if err != nil {
-		return nil, err
 	}
 
 	s.writeLoginLog(model.LoginLog{UserID: u.ID, Email: u.Email, IP: ip, UserAgent: ua, Success: true})
@@ -262,7 +299,7 @@ func (s *AuthService) Register(ctx context.Context, req *connect.Request[zerxv1.
 		AccessToken:  access,
 		RefreshToken: refresh,
 		User:         toProtoUser(u, roles, false, s.media),
-		SessionId:    sid,
+		SessionId:    session.ID,
 	}), nil
 }
 
@@ -274,25 +311,29 @@ func (s *AuthService) Refresh(ctx context.Context, req *connect.Request[zerxv1.R
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("invalid refresh token"))
 	}
 
-	session, err := gorm.G[model.UserSession](s.db).Where("id = ?", claims.ID).First(ctx)
-	if err != nil || session.ExpiresAt.Before(time.Now()) {
-		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("会话已失效"))
+	now := time.Now()
+	session := gorm.G[model.UserSession](s.db).Where("id = ? AND user_id = ? AND expires_at > ?", claims.ID, claims.UserID, now)
+	if _, err := session.Select("id").Take(ctx); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("会话已失效"))
+		}
+		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-
-	if _, err := gorm.G[model.UserSession](s.db).Where("id = ?", claims.ID).Update(ctx, "last_seen_at", time.Now()); err != nil {
+	if _, err := gorm.G[model.User](s.db).Select("id").Where("id = ? AND status = ?", claims.UserID, true).Take(ctx); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("active user not found"))
+		}
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if _, err := session.Update(ctx, "last_seen_at", now); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
-	u, err := gorm.G[model.User](s.db).Where("id = ?", claims.UserID).First(ctx)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("user not found"))
-	}
-
-	roles, err := userRoleCodes(ctx, s.db, u.ID)
+	roles, err := userRoleCodes(ctx, s.db, claims.UserID)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	access, err := s.issuer.IssueAccess(u.ID, roles)
+	access, err := s.issuer.IssueAccess(claims.UserID, roles)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}

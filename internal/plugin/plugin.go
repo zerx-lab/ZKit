@@ -19,10 +19,10 @@ import (
 	"net/http"
 
 	"connectrpc.com/connect"
-	"github.com/casbin/casbin/v3"
 	"github.com/go-gormigrate/gormigrate/v2"
 	"gorm.io/gorm"
 
+	"github.com/zerx-lab/zkit/internal/casbin"
 	"github.com/zerx-lab/zkit/internal/media"
 )
 
@@ -44,7 +44,7 @@ type JobHandler struct {
 type Deps struct {
 	DB       *gorm.DB
 	Opts     connect.Option // = server.go opts (full interceptor chain)
-	Enforcer *casbin.SyncedCachedEnforcer
+	Enforcer *casbin.Enforcer
 	Media    *media.Media
 	Logger   *slog.Logger
 }

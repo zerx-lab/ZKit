@@ -97,18 +97,15 @@ func (w *opLogWriter) Close(ctx context.Context) error {
 
 // NewOperationLogInterceptor records an OperationLog for every mutating or
 // failed RPC, and recovers handler panics (replacing connect.WithRecover so the
-// panic and its stack are captured in the same log row). It is the sole writer
-// of OperationLog.
+// panic and its stack are captured in the same log row).
 func NewOperationLogInterceptor(w *opLogWriter) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (resp connect.AnyResponse, err error) {
 			start := time.Now()
-			panicked := false
 			ctx, holder := audit.WithHolder(ctx)
 
 			defer func() {
 				if p := recover(); p != nil {
-					panicked = true
 					err = connect.NewError(connect.CodeInternal, errors.New("internal error"))
 					resp = nil
 					w.enqueue(buildOpLog(ctx, req, start, "panic", fmt.Sprint(p), string(debug.Stack()), holder.Detail))
@@ -117,7 +114,7 @@ func NewOperationLogInterceptor(w *opLogWriter) connect.UnaryInterceptorFunc {
 
 			resp, err = next(ctx, req)
 
-			if !panicked && (isMutating(req.Spec().Procedure) || err != nil) {
+			if holder.Detail != "" || isMutating(req.Spec().Procedure) || err != nil {
 				w.enqueue(buildOpLog(ctx, req, start, statusOf(err), errMsg(err), "", holder.Detail))
 			}
 
@@ -137,6 +134,10 @@ func methodName(procedure string) string {
 
 func isMutating(procedure string) bool {
 	m := methodName(procedure)
+	switch m {
+	case "Register", "ChangePassword", "ResetPassword", "ConfirmPasswordReset", "ActivateTotp", "DisableTotp", "DisableUserTotp", "RunJobNow", "InstallPlugin", "UninstallPlugin":
+		return true
+	}
 	for _, p := range mutatingPrefixes {
 		if strings.HasPrefix(m, p) {
 			return true

@@ -3,10 +3,11 @@ package auth
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"connectrpc.com/connect"
-	casbin "github.com/casbin/casbin/v3"
 
+	"github.com/zerx-lab/zkit/internal/casbin"
 	"github.com/zerx-lab/zkit/internal/model"
 )
 
@@ -25,7 +26,7 @@ import (
 //
 // The auth interceptor must run before this one so non-public procedures carry
 // claims.
-func NewCasbinInterceptor(enforcer *casbin.SyncedCachedEnforcer, public, selfServe map[string]bool, procEnabled func(string) bool) connect.UnaryInterceptorFunc {
+func NewCasbinInterceptor(enforcer *casbin.Enforcer, public, selfServe map[string]bool, procEnabled func(string) bool) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			proc := req.Spec().Procedure
@@ -46,22 +47,23 @@ func NewCasbinInterceptor(enforcer *casbin.SyncedCachedEnforcer, public, selfSer
 			if selfServe[proc] {
 				return next(ctx, req)
 			}
-			for _, r := range claims.Roles {
-				if r == model.RoleAdmin {
-					return next(ctx, req)
-				}
+			allowed, err := AuthorizeProcedure(ctx, enforcer, claims.Roles, proc)
+			if err != nil {
+				return nil, connect.NewError(connect.CodeInternal, err)
 			}
-
-			for _, r := range claims.Roles {
-				allowed, err := enforcer.Enforce(r, proc)
-				if err != nil {
-					return nil, connect.NewError(connect.CodeInternal, err)
-				}
-				if allowed {
-					return next(ctx, req)
-				}
+			if allowed {
+				return next(ctx, req)
 			}
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("permission denied"))
 		}
 	}
+}
+
+// AuthorizeProcedure applies the shared admin bypass and fresh Casbin policy
+// check used by authenticated RPC and HTTP endpoints.
+func AuthorizeProcedure(ctx context.Context, enforcer *casbin.Enforcer, roles []string, procedure string) (bool, error) {
+	if slices.Contains(roles, model.RoleAdmin) {
+		return true, nil
+	}
+	return enforcer.Enforce(ctx, roles, procedure)
 }

@@ -173,14 +173,14 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger, scheduler *jobs.S
 	}
 	reg(zerxv1connect.NewAuthServiceHandler(service.NewAuthService(db, issuer, guard, cap, cfg.Auth, mail, policy, paramCache, mediaResolver), opts))
 	reg(zerxv1connect.NewUserServiceHandler(service.NewUserService(db, policy, mediaResolver), opts))
-	reg(zerxv1connect.NewRoleServiceHandler(service.NewRoleService(db, enforcer), opts))
+	reg(zerxv1connect.NewRoleServiceHandler(service.NewRoleService(db), opts))
 	reg(zerxv1connect.NewMenuServiceHandler(service.NewMenuService(db, pluginState), opts))
-	reg(zerxv1connect.NewApiServiceHandler(service.NewApiService(db, enforcer), opts))
+	reg(zerxv1connect.NewApiServiceHandler(service.NewApiService(db), opts))
 	reg(zerxv1connect.NewDictServiceHandler(service.NewDictService(db), opts))
 	reg(zerxv1connect.NewSysParamServiceHandler(service.NewSysParamService(db, paramCache), opts))
 	reg(zerxv1connect.NewFileServiceHandler(service.NewFileService(db, store, mediaResolver), opts))
 	reg(zerxv1connect.NewLogServiceHandler(service.NewLogService(db), opts))
-	reg(zerxv1connect.NewSiteSettingsServiceHandler(service.NewSiteSettingsService(db, paramCache, mediaResolver), opts))
+	reg(zerxv1connect.NewSiteSettingsServiceHandler(service.NewSiteSettingsService(db, paramCache, mediaResolver, cfg.Auth.DisablePublicBootstrap), opts))
 	reg(zerxv1connect.NewDashboardServiceHandler(service.NewDashboardService(db), opts))
 	pluginRoot := cfg.Plugin.ProjectRoot
 	if pluginRoot == "" {
@@ -215,8 +215,8 @@ func New(cfg *config.Config, db *gorm.DB, logger *slog.Logger, scheduler *jobs.S
 	root := http.NewServeMux()
 	root.HandleFunc("/api/export/", exportHandler(issuer, enforcer, db))
 	root.HandleFunc("/api/import/users/template", importUsersTemplateHandler(issuer, enforcer))
-	root.HandleFunc("/api/import/users", importUsersHandler(issuer, enforcer, db, policy))
-	root.HandleFunc("/api/upload", uploadHandler(issuer, store, mediaResolver, db))
+	root.HandleFunc("/api/import/users", importUsersHandler(issuer, enforcer, db, policy, opLog))
+	root.HandleFunc("/api/upload", uploadHandler(issuer, store, mediaResolver, db, opLog))
 	root.Handle("/api/", http.StripPrefix("/api", api))
 	if cfg.Storage.Driver == "local" {
 		prefix := cfg.Storage.LocalBaseURL
