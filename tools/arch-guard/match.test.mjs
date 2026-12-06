@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import path from "node:path";
 import { matchContent, globToRegExp, extractFromPatch } from "./match.mjs";
 
 const CWD = "C:/repo";
@@ -189,4 +190,55 @@ test("cgo: 错目录(前端)不命中", () => {
 test("cgo: 绝对路径坏样本命中(cmd)", () => {
   const hits = matchContent({ toolName: "write", filePath: "C:/repo/cmd/server/main.go", content: 'import "C"', cwd: CWD });
   assert.ok(names(hits).includes("arch-no-cgo"));
+});
+
+const MEM_DSN = "postgresql://root:" + "Secr3t" + "Pass@localhost:5432/db";
+
+test("memory-secrets: 坏样本(相对路径)命中", () => {
+  const hits = matchContent({
+    toolName: "write",
+    filePath: ".agents/memory/x.md",
+    content: "DSN " + MEM_DSN,
+    cwd: CWD,
+  });
+  assert.ok(names(hits).includes("arch-memory-no-secrets"));
+});
+
+test("memory-secrets: 好样本(占位符/普通文字)不命中", () => {
+  for (const content of [
+    "DSN postgresql://root:<password>@host:5432/db",
+    "postgres://u:${PW}@h",
+    "postgres://u:****@h",
+    "JWT 密钥见 .env 的 JWT_SECRET",
+  ]) {
+    const hits = matchContent({
+      toolName: "write",
+      filePath: ".agents/memory/x.md",
+      content,
+      cwd: CWD,
+    });
+    assert.ok(!names(hits).includes("arch-memory-no-secrets"), content);
+  }
+});
+
+test("memory-secrets: 错目录不命中", () => {
+  const hits = matchContent({
+    toolName: "write",
+    filePath: "docs/x.md",
+    content: MEM_DSN,
+    cwd: CWD,
+  });
+  assert.ok(!names(hits).includes("arch-memory-no-secrets"));
+});
+
+test("memory-secrets: 绝对路径坏样本命中", () => {
+  // 用宿主平台的绝对路径:path.relative 对 C:/ 形态只在 win32 生效。
+  const cwd = process.cwd();
+  const hits = matchContent({
+    toolName: "write",
+    filePath: path.join(cwd, ".agents", "memory", "x.md"),
+    content: "key " + "sk-" + "abcdefghij0123456789ABCD",
+    cwd,
+  });
+  assert.ok(names(hits).includes("arch-memory-no-secrets"));
 });

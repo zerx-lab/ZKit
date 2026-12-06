@@ -4,6 +4,7 @@ vars:
   BIN: 'bin/zkit{{if eq OS "windows"}}.exe{{end}}'
   GOBIN: "{{.ROOT_DIR}}/.bin"
   MODULE: github.com/zerx-lab/zkit
+  MEMORY_TOOL: .agents/skills/zerx-memory/scripts/memory.mjs
 
 includes:
   backend: { taskfile: ./taskfiles/backend.yml, dir: "{{.ROOT_DIR}}" }
@@ -30,8 +31,11 @@ tasks:
           task gen          生成接口和数据库查询代码
 
         检查与测试
-          task lint         检查前后端代码
+          task lint         检查前后端代码和项目记忆
           task test         运行前后端测试
+
+        项目记忆
+          task memory:index 校验并重建记忆索引
 
         构建与运行
           task build        构建本机单文件程序
@@ -97,10 +101,23 @@ tasks:
       - task: db:gen
 
   lint:
-    desc: 检查前后端代码
+    desc: 检查前后端代码和项目记忆
     cmds:
       - task: backend:lint
       - task: frontend:lint
+      - task: memory:check
+
+  memory:check:
+    desc: 校验项目记忆
+    summary: 检查 .agents/memory 的格式、锚点、敏感信息和索引同步。未保留 AI 资产(--agent none)的项目自动跳过。
+    cmds:
+      - cmd: '[ ! -f {{.MEMORY_TOOL}} ] || node {{.MEMORY_TOOL}} check'
+
+  memory:index:
+    desc: 校验并重建项目记忆索引
+    summary: 条目全部通过校验后重写 .agents/memory/MEMORY.md。
+    cmds:
+      - node {{.MEMORY_TOOL}} index
 
   test:
     desc: 运行前后端测试

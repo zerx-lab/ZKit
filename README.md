@@ -73,7 +73,7 @@ zkit new github.com/acme/foo ../foo --agent omp [--brand Foo] [--db foo]
 
 - 位置参数:新 module 路径(必填)、目标目录(可选,缺省 `./<module 末段>`)。
 - `--brand` 缺省=module 末段;`--db` 缺省=经 sanitize 的 module 末段;`--from <dir>` 显式指定模板根(跳过缓存)。
-- `--agent <name>` 选择新项目保留的 AI CLI 资产:`omp` / `pi` / `claude` / `opencode` / `codex`;`none` 全部移除;`all` 全部保留。缺省为 `all`,兼容既有脚本与生成结果。具体 agent 会保留公共 `AGENTS.md` 与 `.agents/skills`;pi / Claude / OpenCode 还会保留其配置依赖的 `tools/arch-guard`。从已裁剪的派生项目继续创建时,若所选 agent 资产已不存在,CLI 会在写入目标目录前明确报错。
+- `--agent <name>` 选择新项目保留的 AI CLI 资产:`omp` / `pi` / `claude` / `opencode` / `codex`;`none` 全部移除;`all` 全部保留。缺省为 `all`,兼容既有脚本与生成结果。具体 agent 会保留公共 `AGENTS.md` 与 `.agents/skills`;pi / Claude / OpenCode 还会保留其配置依赖的 `tools/arch-guard`。从已裁剪的派生项目继续创建时,若所选 agent 资产已不存在,CLI 会在写入目标目录前明确报错。模板仓库自身的项目记忆 `.agents/memory/` 不会复制,新项目从空记忆库开始。
 - **模板来源(三态)**:`--from` 指定 → 用该目录;`go run`(仓库内 `(devel)` 态)→ 用当前目录;`go install` 的二进制 → 按其版本把模板克隆/checkout 到 `~/.ZKit/<version>` 再用。**CLI 版本与模板版本同 tag 锁定**(`@v1.2.0` 装的二进制生成时模板也 checkout `v1.2.0`,tag 不可变,几乎免联网);发版前的伪版本则跟远程默认分支最新提交。缓存视为只读镜像,更新时 `reset --hard` 丢弃任何手改;离线无法检查更新时回退缓存并提示。需要本机有 `git`。
 - **proto 包名 `zerx.v1` 保留不改**(内部 RPC 命名空间,终端用户不可见;改它需重跑 codegen)。
 - 生成码(`*.pb.go` / `*_pb.ts`)逐字节拷贝,其内嵌 descriptor 残留的旧元数据在运行期无害,任意一次 `task gen` 即自愈。
@@ -144,4 +144,4 @@ web/           React 前端;src/gen/ 为生成的 TS 代码
 
 ## 🤝 二次开发
 
-仓库内置面向 AI 与人类的开发指南,详见 [`AGENTS.md`](AGENTS.md) 及 `.agents/skills/`(后端、前端、授权、安全、模块脚手架等专题 skill)。
+仓库内置面向 AI 与人类的开发指南,详见 [`AGENTS.md`](AGENTS.md) 及 `.agents/skills/`(后端、前端、授权、安全、模块脚手架等专题 skill)。各 AI 工具共享的项目记忆位于 `.agents/memory/`,读写协议见 `AGENTS.md` §11,`task lint` 会校验格式、代码锚点和敏感信息。

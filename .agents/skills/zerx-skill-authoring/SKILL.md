@@ -34,6 +34,7 @@ description: "为 ZKit 编写/维护/更新 .agents/skills 下 AI skill 的元�
 - 出现**重复的过程性知识**(同一流程被反复解释)→ 压成 skill。
 - 某 skill 正文 >~400 行 → 把超大范式拆为 `skill://<name>/<asset>.md` 附属资产按需读,**而非新增顶层 skill**。
 - 纯架构 / 安全不变量(写 handler 也不能误违反)→ 留 `AGENTS.md` 常驻,不入 skill。
+- 项目记忆(`.agents/memory`)中被反复使用、已稳定的条目 → 晋升进对应 skill,随后删除该记忆(见 `skill://zerx-memory`)。
 
 ## 最小 SKILL.md 模板
 ```
@@ -76,5 +77,6 @@ description: "<当…时使用,一句>。Keywords: <中英关键词,逗号分隔
 | `web/src/routes/_authed/*`、`web/src/lib/*`、`web/src/components/can.tsx` | `zerx-frontend`、`zerx-add-module` |
 | `proto/zerx/v1/*`、`buf.gen*.yaml` | `zerx-backend`(+ 对应模块 skill) |
 | `.agents/skills/*`(本规约自身) | `zerx-skill-authoring` |
+| `.agents/skills/zerx-memory/scripts/*`、`.omp/rules/arch-memory-no-secrets.md`、`cmd/zkit/main.go`(`isProjectMemory`)、`.claude/settings.json`(`autoMemoryEnabled`) | `zerx-memory`(+ `AGENTS.md` §11) |
 
 > 索引随 skill 增减维护:**新增/删除 skill 时,务必同步本表与 `AGENTS.md` §9 Skills 索引**(二者是 skill 集合的两份事实,不同步即漂移)。
