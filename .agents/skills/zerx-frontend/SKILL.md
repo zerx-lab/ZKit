@@ -47,6 +47,16 @@ description: "ZKit 前端开发规约(React 19 + TanStack + connect-query + Zod4
 - 样式一律用**语义 token**(`bg-background` / `text-foreground` 等,定义于 `web/src/styles.css` 的 `:root`/`.dark`,`@theme inline` 映射),**勿写死颜色**。
 - Toaster 主题由 `__root.tsx` 透传 `useTheme()`。
 
+## 设计体系(对标 SigNoz 分层)
+- 分层:floor `bg-background` → 面板 `bg-card` + 1px `border` → 井 `bg-muted`/`bg-secondary`;常驻面板无阴影,仅浮层(dialog/menu/select/toast)有阴影。
+- 单一强调色 `primary`(用户可切换,默认 antd `#1677ff`,预设见 `theme-toggle.tsx`)只用于主操作/焦点/选中/链接;其余色相只表状态(`success`/`warning`/`destructive` + `*-surface`)。
+- 额外 token:`text-faint-foreground`、`border-border-subtle`(表格行线)、`bg-row-hover`、`bg-table-header`。
+- 圆角:控件 `rounded-sm`(3px)、容器 `rounded-md`(4px)、浮层 `rounded-lg`(6px);`rounded-full` 仅 chip/头像/开关。
+- 机器数据(路径/procedure/IP/ID/cron)`font-mono text-xs`;数字 `tabular-nums`。表头 en 自动大写+字距(`:lang(en) [data-slot=table-head]`),zh 不变。
+- 页面骨架:`<div className="flex h-full min-h-0 flex-col gap-4">` + `PageHeader`(`@/components/page-header`:`title/description/actions/titleProps`)+ `ListPanel`/`ListToolbar` + `Pagination className="border-t px-3 py-2"`。提示框用 `Callout`(`@/components/callout`,`info|success|warning|danger`)。
+- 日期范围筛选用 `DateRangePicker`(`@/components/ui/date-range-picker`,`value: [start, end]` 为 `YYYY-MM-DD` 字符串,空串=未设);勿用原生 `type="date"`。
+- 多功能页用 `Tabs` 切分(`TabsList variant="line"` 默认下划线;`variant="segment"` 用于工具栏内视图切换),不要纵向堆叠长页面;勿在页面覆盖 Tabs/TableHead/Badge 样式。
+
 ## 按钮(`web/src/components/ui/button.tsx`)
 页级操作默认不透明白底;`ghost`/`link` 才是显式透明。
 
@@ -57,7 +67,7 @@ description: "ZKit 前端开发规约(React 19 + TanStack + connect-query + Zod4
 | 顶栏 icon、表格行内编辑删除 | `ghost`(唯一默认透明变体;须明确要透明才用) |
 | 危险确认 | `destructive` |
 
-禁止在 `Button` 上覆写 `bg-background` / `bg-transparent`(与页面灰底融为一体)。
+禁止在 `Button` 上覆写 `bg-background` / `bg-transparent`(与页面灰底融为一体)。尺寸:`default` h-8、`sm` h-7、`xs` h-6;表格单元格内的 `ghost`/`danger-ghost` 由 `styles.css` 统一为 h-7 + muted 色,页面勿覆盖。
 
 ## 权限显隐(纯 UX,非安全边界)
 - `<Can code="user:create">…</Can>`(组件 `web/src/components/can.tsx`,props `{ code, children }`)。
