@@ -1,14 +1,16 @@
+import { create } from "@bufbuild/protobuf";
 import { ConnectError } from "@connectrpc/connect";
-import { createConnectQueryKey, useMutation, useQuery } from "@connectrpc/connect-query";
+import { createConnectQueryKey, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon, ShieldCheckIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { Can } from "@/components/can";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Callout } from "@/components/callout";
 import { ListPanel } from "@/components/list-panel";
 import { PageHeader } from "@/components/page-header";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -35,8 +37,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Api } from "@/gen/zerx/v1/api_pb";
 import { listApis } from "@/gen/zerx/v1/api-ApiService_connectquery";
 import type { Menu } from "@/gen/zerx/v1/menu_pb";
-import { listMenus } from "@/gen/zerx/v1/menu-MenuService_connectquery";
-import type { Role } from "@/gen/zerx/v1/role_pb";
+import { getUserButtons, getUserMenus, listMenus } from "@/gen/zerx/v1/menu-MenuService_connectquery";
+import {
+  GetRolePermissionsResponseSchema,
+  type Role,
+  type SetRolePermissionsRequest,
+} from "@/gen/zerx/v1/role_pb";
 import {
   createRole,
   deleteRole,
@@ -256,18 +262,54 @@ function flattenMenus(menus: Menu[], depth = 0, out: FlatMenu[] = []): FlatMenu[
   return out;
 }
 
+type PermissionGrants = Pick<SetRolePermissionsRequest, "menuIds" | "buttonIds" | "procedures">;
+
 function PermissionsDialog({ role }: { role: Role }) {
   const { t } = useI18n();
+  const qc = useQueryClient();
+  const transport = useTransport();
   const [open, setOpen] = useState(false);
+  const setMut = useMutation(setRolePermissions, {
+    onSuccess: async (_, { roleCode, menuIds, buttonIds, procedures }) => {
+      const queryKey = createConnectQueryKey({
+        schema: getRolePermissions,
+        input: { roleCode },
+        transport,
+        cardinality: "finite",
+      });
+      await qc.cancelQueries({ queryKey, exact: true });
+      qc.setQueryData(queryKey, create(GetRolePermissionsResponseSchema, { menuIds, buttonIds, procedures }));
+      void qc.invalidateQueries({ queryKey: createConnectQueryKey({ schema: getUserMenus, cardinality: "finite" }) });
+      void qc.invalidateQueries({ queryKey: createConnectQueryKey({ schema: getUserButtons, cardinality: "finite" }) });
+    },
+  });
+
+  const save = async (grants: PermissionGrants) => {
+    try {
+      await setMut.mutateAsync({ roleCode: role.code, ...grants });
+      toast.success(t("rolePage.savedToast"));
+      setOpen(false);
+    } catch (err) {
+      toast.error(errMsg(err, t("rolePage.saveFailed")));
+    }
+  };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!setMut.isPending) setOpen(nextOpen);
+      }}
+    >
       <DialogTrigger asChild>
         <Button variant="ghost" size="sm">
           {t("rolePage.assign")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="flex min-h-0 flex-col gap-0 p-0 sm:max-w-[44rem]">
+      <DialogContent
+        className="flex min-h-0 flex-col gap-0 p-0 sm:max-w-[44rem]"
+        showCloseButton={!setMut.isPending}
+      >
         <DialogHeader className="shrink-0 border-b px-4 py-3 pr-12 sm:px-6 sm:pr-14">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <DialogTitle>{t("rolePage.assignTitle")}</DialogTitle>
@@ -277,18 +319,48 @@ function PermissionsDialog({ role }: { role: Role }) {
           </div>
           <DialogDescription>{t("rolePage.permissionsDescription")}</DialogDescription>
         </DialogHeader>
-        {open ? <PermissionsForm role={role} onClose={() => setOpen(false)} /> : null}
+        {open ? (
+          <PermissionsForm role={role} onClose={() => setOpen(false)} onSave={save} isSaving={setMut.isPending} />
+        ) : null}
       </DialogContent>
     </Dialog>
   );
 }
 
-function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void }) {
+function applyPermissionEdits<T>(saved: T[] | undefined, edits: ReadonlyMap<T, boolean>) {
+  const selection = new Set(saved);
+  for (const [value, checked] of edits) {
+    if (checked) selection.add(value);
+    else selection.delete(value);
+  }
+  return selection;
+}
+
+function PermissionsForm({ role, onClose, onSave, isSaving }: {
+  role: Role;
+  onClose: () => void;
+  onSave: (grants: PermissionGrants) => Promise<void>;
+  isSaving: boolean;
+}) {
   const { t } = useI18n();
-  const { data: perms } = useQuery(getRolePermissions, { roleCode: role.code });
-  const { data: menuData } = useQuery(listMenus);
-  const { data: apiData } = useQuery(listApis);
-  const setMut = useMutation(setRolePermissions);
+  const permissionsQuery = useQuery(getRolePermissions, { roleCode: role.code });
+  const menusQuery = useQuery(listMenus);
+  const apisQuery = useQuery(listApis);
+  const { data: perms } = permissionsQuery;
+  const { data: menuData } = menusQuery;
+  const { data: apiData } = apisQuery;
+  const queries = [permissionsQuery, menusQuery, apisQuery];
+  const hasData = !!(perms && menuData && apiData);
+  const loadError = queries.some((query) => query.isError);
+  const loading = queries.some((query) => query.fetchStatus !== "idle");
+  const canRetry = queries.some((query) => query.isError && query.fetchStatus === "idle");
+  const retry = () => {
+    for (const query of queries) {
+      if (query.isError && query.fetchStatus === "idle") void query.refetch();
+    }
+  };
+
+  const canSave = hasData && !loadError && !loading && !isSaving;
 
   const flatMenus = useMemo(() => flattenMenus(menuData?.menus ?? []), [menuData]);
   const apisByGroup = useMemo(() => {
@@ -302,110 +374,57 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
     return m;
   }, [apiData]);
 
-  const [menuIds, setMenuIds] = useState<Set<bigint>>(new Set());
-  const [buttonIds, setButtonIds] = useState<Set<bigint>>(new Set());
-  const [procedures, setProcedures] = useState<Set<string>>(new Set());
+  // Keep edits by permission so a refetch can update untouched grants without discarding the draft.
+  const [menuEdits, setMenuEdits] = useState(() => new Map<bigint, boolean>());
+  const [buttonEdits, setButtonEdits] = useState(() => new Map<bigint, boolean>());
+  const [procedureEdits, setProcedureEdits] = useState(() => new Map<string, boolean>());
+  const menuIds = useMemo(() => applyPermissionEdits(perms?.menuIds, menuEdits), [perms?.menuIds, menuEdits]);
+  const buttonIds = useMemo(() => applyPermissionEdits(perms?.buttonIds, buttonEdits), [perms?.buttonIds, buttonEdits]);
+  const procedures = useMemo(() => applyPermissionEdits(perms?.procedures, procedureEdits), [perms?.procedures, procedureEdits]);
   const isAdmin = role.code === "admin";
   const effectiveProcedureCount = isAdmin ? (apiData?.apis.length ?? 0) : procedures.size;
 
-  useEffect(() => {
-    if (perms) {
-      setMenuIds(new Set(perms.menuIds));
-      setButtonIds(new Set(perms.buttonIds));
-      setProcedures(new Set(perms.procedures));
-    }
-  }, [perms]);
-
-  const toggleMenu = (id: bigint) => {
-    setMenuIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-  const toggleButton = (id: bigint) => {
-    setButtonIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-  const toggleProc = (p: string) => {
-    setProcedures((prev) => {
-      const next = new Set(prev);
-      if (next.has(p)) next.delete(p);
-      else next.add(p);
-      return next;
-    });
-  };
-  const toggleGroup = (group: string, checked: boolean) => {
-    setProcedures((prev) => {
-      const next = new Set(prev);
-      for (const a of apisByGroup.get(group) ?? []) {
-        if (checked) next.add(a.procedure);
-        else next.delete(a.procedure);
-      }
-      return next;
-    });
-  };
-
-  const save = async () => {
-    try {
-      await setMut.mutateAsync({
-        roleCode: role.code,
-        menuIds: [...menuIds],
-        procedures: [...procedures],
-        buttonIds: [...buttonIds],
-      });
-      toast.success(t("rolePage.savedToast"));
-      onClose();
-    } catch (err) {
-      toast.error(errMsg(err, t("register.failed")));
-    }
+  const save = () => {
+    if (canSave) void onSave({ menuIds: [...menuIds], procedures: [...procedures], buttonIds: [...buttonIds] });
   };
 
   return (
     <div className="flex h-[min(68dvh,34rem)] min-h-64 min-w-0 shrink-0 flex-col">
-      <Tabs defaultValue="menus" className="min-h-0 flex-1 gap-0">
+      {loadError ? (
+        <div className="space-y-2 px-4 py-3 sm:px-6">
+          <Callout role="alert" variant="danger">{t("rolePage.loadError")}</Callout>
+          <Button variant="outline" disabled={!canRetry} onClick={retry}>{t("errorPage.retry")}</Button>
+        </div>
+      ) : null}
+      {hasData ? <Tabs defaultValue="menus" className="min-h-0 flex-1 gap-0">
         <div className="px-4 sm:px-6">
           <TabsList aria-label={t("rolePage.permissions")}>
-            <TabsTrigger
-              value="menus"
-              className="group"
-            >
+            <TabsTrigger value="menus">
               <span>{t("rolePage.tabMenus")}</span>
-              <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground group-data-[state=active]:bg-primary/10 group-data-[state=active]:text-primary">
+              <Badge variant="secondary" className="tabular-nums">
                 {menuIds.size}
-              </span>
+              </Badge>
             </TabsTrigger>
-            <TabsTrigger
-              value="apis"
-              className="group"
-            >
+            <TabsTrigger value="apis">
               <span>{t("rolePage.tabApis")}</span>
-              <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground group-data-[state=active]:bg-primary/10 group-data-[state=active]:text-primary">
+              <Badge variant="secondary" className="tabular-nums">
                 {effectiveProcedureCount}
-              </span>
+              </Badge>
             </TabsTrigger>
-            <TabsTrigger
-              value="buttons"
-              className="group"
-            >
+            <TabsTrigger value="buttons">
               <span>{t("rolePage.tabButtons")}</span>
-              <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground group-data-[state=active]:bg-primary/10 group-data-[state=active]:text-primary">
+              <Badge variant="secondary" className="tabular-nums">
                 {buttonIds.size}
-              </span>
+              </Badge>
             </TabsTrigger>
           </TabsList>
         </div>
 
         <TabsContent
           value="menus"
-          className="mx-4 overflow-auto py-3 [scrollbar-gutter:stable] sm:mx-6"
+          className="mx-4 overflow-auto [scrollbar-gutter:stable] sm:mx-6"
         >
-          <div className="flex flex-col gap-0.5 py-1">
+          <div className="flex flex-col gap-0.5 py-4">
             {flatMenus.map(({ menu, depth, isGroup }) => (
               <label
                 key={String(menu.id)}
@@ -416,7 +435,8 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
               >
                 <Checkbox
                   checked={menuIds.has(menu.id)}
-                  onCheckedChange={() => toggleMenu(menu.id)}
+                  disabled={!canSave}
+                  onCheckedChange={(checked) => setMenuEdits((prev) => new Map(prev).set(menu.id, checked === true))}
                 />
                 <span
                   className={
@@ -432,22 +452,16 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
 
         <TabsContent
           value="apis"
-          className="mx-4 overflow-auto py-3 [scrollbar-gutter:stable] sm:mx-6"
+          className="mx-4 overflow-auto [scrollbar-gutter:stable] sm:mx-6"
         >
-          <div className="flex flex-col gap-5 py-1">
+          <div className="flex flex-col gap-5 py-4">
             {isAdmin ? (
-              <div
-                role="status"
-                className="flex items-start gap-3 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5 text-sm"
-              >
-                <ShieldCheckIcon className="mt-0.5 size-4 shrink-0 text-primary" />
-                <div>
-                  <p className="font-medium">{t("rolePage.adminApiAccessTitle")}</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {t("rolePage.adminApiAccessDescription")}
-                  </p>
-                </div>
-              </div>
+              <Callout role="status">
+                <p className="font-medium">{t("rolePage.adminApiAccessTitle")}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {t("rolePage.adminApiAccessDescription")}
+                </p>
+              </Callout>
             ) : null}
             {[...apisByGroup.entries()].map(([group, groupApis]) => {
               const allChecked = isAdmin || groupApis.every((a) => procedures.has(a.procedure));
@@ -464,7 +478,12 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
                       <label className="flex items-center gap-2 text-xs">
                         <Checkbox
                           checked={allChecked}
-                          onCheckedChange={(v) => toggleGroup(group, v === true)}
+                          disabled={!canSave}
+                          onCheckedChange={(checked) => setProcedureEdits((prev) => {
+                            const next = new Map(prev);
+                            for (const api of groupApis) next.set(api.procedure, checked === true);
+                            return next;
+                          })}
                         />
                         {t("rolePage.selectAllGroup")}
                       </label>
@@ -477,11 +496,11 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
                     >
                       <Checkbox
                         checked={isAdmin || procedures.has(a.procedure)}
-                        disabled={isAdmin}
-                        onCheckedChange={() => toggleProc(a.procedure)}
+                        disabled={isAdmin || !canSave}
+                        onCheckedChange={(checked) => setProcedureEdits((prev) => new Map(prev).set(a.procedure, checked === true))}
                       />
                       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm wrap-anywhere">
-                        <span className="font-mono">{a.method}</span>
+                        <span className="font-mono text-xs">{a.method}</span>
                         <span className="text-muted-foreground">{a.description}</span>
                       </span>
                     </label>
@@ -494,9 +513,9 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
 
         <TabsContent
           value="buttons"
-          className="mx-4 overflow-auto py-3 [scrollbar-gutter:stable] sm:mx-6"
+          className="mx-4 overflow-auto [scrollbar-gutter:stable] sm:mx-6"
         >
-          <div className="flex flex-col gap-5 py-1">
+          <div className="flex flex-col gap-5 py-4">
             {flatMenus
               .filter(({ menu }) => menu.buttons.length > 0)
               .map(({ menu }) => (
@@ -511,10 +530,11 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
                     >
                       <Checkbox
                         checked={buttonIds.has(b.id)}
-                        onCheckedChange={() => toggleButton(b.id)}
+                        disabled={!canSave}
+                        onCheckedChange={(checked) => setButtonEdits((prev) => new Map(prev).set(b.id, checked === true))}
                       />
                       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm wrap-anywhere">
-                        <span className="font-mono">{b.code}</span>
+                        <span className="font-mono text-xs">{b.code}</span>
                         <span className="text-muted-foreground">{b.name}</span>
                       </span>
                     </label>
@@ -523,21 +543,28 @@ function PermissionsForm({ role, onClose }: { role: Role; onClose: () => void })
               ))}
           </div>
         </TabsContent>
-      </Tabs>
+      </Tabs> : (
+        <div className="flex-1 px-4 py-3 text-sm text-muted-foreground sm:px-6">
+          {!loadError ? t("common.loading") : null}
+        </div>
+      )}
 
       <DialogFooter className="shrink-0 border-t px-4 py-3 sm:px-6">
+        {hasData && loading && !loadError ? (
+          <p className="me-auto self-center text-sm text-muted-foreground">{t("common.loading")}</p>
+        ) : null}
         <Button
           variant="outline"
           className="min-w-20"
           onClick={onClose}
-          disabled={setMut.isPending}
+          disabled={isSaving}
         >
           {t("common.cancel")}
         </Button>
         <Button
           className="min-w-20"
-          onClick={() => void save()}
-          disabled={setMut.isPending}
+          onClick={save}
+          disabled={!canSave}
         >
           {t("rolePage.savePermissions")}
         </Button>
