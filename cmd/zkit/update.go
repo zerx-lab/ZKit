@@ -35,6 +35,7 @@ func runUpdate(cmd *cobra.Command, _ []string) error {
 	dir := filepath.Dir(exe)
 	lookup := exec.CommandContext(cmd.Context(), "go", "list", "-m", "-f", "{{.Version}}", modulePath+"@latest")
 	lookup.Dir = dir
+	lookup.Env = append(os.Environ(), "GOPROXY=direct")
 	lookup.Stderr = cmd.ErrOrStderr()
 	out, err := lookup.Output()
 	if err != nil {
@@ -55,7 +56,7 @@ func runUpdate(cmd *cobra.Command, _ []string) error {
 	defer func() { _ = os.RemoveAll(stage) }()
 	install := exec.CommandContext(cmd.Context(), "go", "install", modulePath+"/cmd/zkit@"+version)
 	install.Dir = stage
-	install.Env = append(os.Environ(), "GOBIN="+stage, "GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH)
+	install.Env = append(os.Environ(), "GOPROXY=direct", "GOBIN="+stage, "GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH)
 	install.Stderr = cmd.ErrOrStderr()
 	if err := install.Run(); err != nil {
 		return fmt.Errorf("installing zkit %s: %w", version, err)
