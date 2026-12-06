@@ -42,8 +42,8 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"regexp"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -53,10 +53,8 @@ import (
 	"golang.org/x/mod/module"
 )
 
-// Constants that are themselves rewritten by the brand/db replacement when this
-// file is copied into a new project, so derived templates stay self-updating.
-// The module path and short name are derived at runtime from go.mod (never
-// hardcoded), so grandchild renames keep working.
+// The scaffolder rewrites these literals independently when copying itself.
+// The module path and short name are derived from the template's go.mod.
 const (
 	oldBrand = "ZKit"
 	oldDB    = "zerxlab"
@@ -129,16 +127,6 @@ func runNew(newModule, destDir, brand, db, from string, agent agentTarget, out i
 		return err
 	}
 
-	// Derive source tokens at runtime — never hardcode.
-	gomod, err := os.ReadFile(filepath.Join(srcRoot, "go.mod"))
-	if err != nil {
-		return fmt.Errorf("reading source go.mod: %w", err)
-	}
-	oldModule := modfile.ModulePath(gomod)
-	if oldModule == "" {
-		return fmt.Errorf("could not determine source module path from go.mod")
-	}
-
 	newShort := sanitize(path.Base(newModule))
 	if newShort == "" {
 		return fmt.Errorf("new module base %q yields empty short name after sanitizing", path.Base(newModule))
@@ -170,7 +158,25 @@ func runNew(newModule, destDir, brand, db, from string, agent agentTarget, out i
 	}
 	files.paths = filterAgentAssets(files.paths, agent)
 
-	r := newRewriter(oldModule, newModule, newShort, brand, db)
+	gomod, err := files.read("go.mod")
+	if err != nil {
+		return fmt.Errorf("reading source go.mod: %w", err)
+	}
+	oldModule := modfile.ModulePath(gomod)
+	if oldModule == "" {
+		return fmt.Errorf("could not determine source module path from go.mod")
+	}
+	previous := scaffoldNames{brand: oldBrand, db: oldDB, short: sanitize(path.Base(oldModule))}
+	current := scaffoldNames{brand: brand, db: db, short: newShort}
+	cliSource := []byte{}
+	if rel := filepath.FromSlash(scaffoldMain); slices.Contains(files.paths, rel) {
+		cliSource, err = files.read(rel)
+		if err != nil {
+			return fmt.Errorf("reading %s: %w", scaffoldMain, err)
+		}
+		cliSource = rewriteScaffoldDefaults(cliSource, &previous, current)
+	}
+	r := newRewriter(oldModule, newModule, previous, current)
 
 	names := templatePlugins(files.paths)
 	services := make(map[string]bool)
@@ -201,9 +207,17 @@ func runNew(newModule, destDir, brand, db, from string, agent agentTarget, out i
 		if pluginAsset(slash, names) {
 			continue
 		}
-		data, readErr := files.read(rel)
-		if readErr != nil {
-			return fmt.Errorf("reading %s: %w", rel, readErr)
+		var data []byte
+		switch slash {
+		case "go.mod":
+			data = gomod
+		case scaffoldMain:
+			data = cliSource
+		default:
+			data, err = files.read(rel)
+			if err != nil {
+				return fmt.Errorf("reading %s: %w", rel, err)
+			}
 		}
 		if len(services) > 0 && (slash == "gen/openapi/openapi.yaml" || slash == "internal/server/openapi.yaml") {
 			data, err = withoutPluginAPIs(data, services)
@@ -211,7 +225,7 @@ func runNew(newModule, destDir, brand, db, from string, agent agentTarget, out i
 				return fmt.Errorf("filtering %s: %w", rel, err)
 			}
 		}
-		out := r.rewrite(rel, data)
+		out := r.rewrite(slash, data)
 		if mkErr := dest.MkdirAll(filepath.Dir(rel), 0o777); mkErr != nil {
 			return mkErr
 		}
@@ -237,85 +251,6 @@ func runNew(newModule, destDir, brand, db, from string, agent agentTarget, out i
 	}
 
 	return printNextSteps(out, destDir, brand, agent)
-}
-
-// rewriter holds the token substitutions for a single scaffold run.
-type rewriter struct {
-	oldModule string
-	newModule string
-	newBrand  []byte
-	newDB     []byte
-	dbRe      *regexp.Regexp
-	textRe    *regexp.Regexp
-	text      map[string][]byte
-}
-
-func newRewriter(oldModule, newModule, newShort, brand, db string) *rewriter {
-	oldShort := sanitize(path.Base(oldModule))
-	dbPattern := `\b` + regexp.QuoteMeta(oldDB) + `\b`
-	r := &rewriter{
-		oldModule: oldModule,
-		newModule: newModule,
-		newBrand:  []byte(brand),
-		newDB:     []byte(db),
-		dbRe:      regexp.MustCompile(dbPattern),
-		text:      make(map[string][]byte),
-	}
-	var patterns []string
-	add := func(from, to string) {
-		if _, exists := r.text[from]; from == "" || exists {
-			return
-		}
-		patterns = append(patterns, regexp.QuoteMeta(from))
-		r.text[from] = []byte(to)
-	}
-
-	// Match module paths and fixed namespaces before the shorter names.
-	add(oldModule, newModule)
-	add("cmd/zkit", "cmd/zkit")
-	add("zerx.v1", "zerx.v1")
-	add("zerx/v1", "zerx/v1")
-	for _, suffix := range storageKeySuffixes {
-		for _, prefix := range []string{"zerx", oldShort} {
-			for _, quote := range []string{`"`, "'"} {
-				add(quote+prefix+"."+suffix+quote, quote+newShort+"."+suffix+quote)
-			}
-		}
-	}
-	add(oldBrand, brand)
-	patterns = append(patterns, dbPattern)
-	add(oldShort, newShort)
-	r.textRe = regexp.MustCompile(strings.Join(patterns, "|"))
-	return r
-}
-
-func (r *rewriter) rewrite(rel string, data []byte) []byte {
-	if rel == "go.mod" {
-		return fixGoMod(data, r.newModule)
-	}
-	if strings.HasSuffix(rel, ".pb.go") {
-		// Verbatim: rawDesc length-prefixed descriptors must not change.
-		return data
-	}
-	if strings.HasSuffix(rel, ".go") {
-		// FIX A: AST-only import rewrite first, then brand/db text replace.
-		// Never apply the short-name or module-path text replacement to .go —
-		// the module path is already handled structurally via imports.
-		data = fixGoImports(data, rel, r.oldModule, r.newModule)
-		data = bytes.ReplaceAll(data, []byte(oldBrand), r.newBrand)
-		data = r.dbRe.ReplaceAllLiteral(data, r.newDB)
-		return data
-	}
-	if isBinary(data) {
-		return data
-	}
-	// Rewrite source tokens in one pass so replacements cannot rewrite each other.
-	return r.textRe.ReplaceAllFunc(data, func(token []byte) []byte {
-		if replacement, ok := r.text[string(token)]; ok {
-			return replacement
-		}
-		return r.newDB
-	})
 }
 
 // edit is a byte-range replacement.
@@ -449,7 +384,7 @@ func filterDest(srcRoot, destAbs string, files []string) []string {
 	var kept []string
 	for _, rel := range files {
 		abs := filepath.Join(srcRoot, rel)
-		if within(destAbs, abs) {
+		if within(destAbs, abs) || isSecretEnv(filepath.Base(rel)) {
 			continue
 		}
 		kept = append(kept, rel)
@@ -582,7 +517,7 @@ func walkFiles(srcRoot, destAbs string) ([]string, error) {
 			return nil
 		}
 		base := d.Name()
-		if base == ".env" || strings.HasSuffix(base, ".db") ||
+		if isSecretEnv(base) || strings.HasSuffix(base, ".db") ||
 			strings.HasSuffix(base, ".db-shm") || strings.HasSuffix(base, ".db-wal") {
 			return nil
 		}
@@ -593,6 +528,11 @@ func walkFiles(srcRoot, destAbs string) ([]string, error) {
 		return nil, err
 	}
 	return files, nil
+}
+
+// isSecretEnv applies to both the git index and the directory walk.
+func isSecretEnv(base string) bool {
+	return base == ".env" || (strings.HasPrefix(base, ".env.") && !strings.HasSuffix(base, ".example"))
 }
 
 // within reports whether target is parent or equal to target's path.

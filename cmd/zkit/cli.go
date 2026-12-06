@@ -19,8 +19,8 @@ func newRootCmd() *cobra.Command {
 	}
 	root := &cobra.Command{
 		Use:     "zkit",
-		Short:   "ZKit project & plugin scaffolder",
-		Long:    "zkit scaffolds new projects from the ZKit template and scaffolds or packs compile-time plugins.\n\nRun 'zkit help <command>' for details on a command.",
+		Short:   oldBrand + " project & plugin scaffolder",
+		Long:    "zkit scaffolds new projects from the " + oldBrand + " template and scaffolds or packs compile-time plugins.\n\nRun 'zkit help <command>' for details on a command.",
 		Version: version,
 	}
 	root.SetErrPrefix("zkit:")
