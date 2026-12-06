@@ -36,10 +36,11 @@ func IsTombstonedEmail(email string) bool {
 	return strings.HasPrefix(email, deletedEmailPrefix)
 }
 
-// User is an account. PasswordHash is never exposed over the API.
+// User is an account. PasswordHash is never exposed over the API. The email
+// column also fits a full-length address with its soft-delete tombstone prefix.
 type User struct {
 	ID           uint64 `gorm:"primaryKey"`
-	Email        string `gorm:"uniqueIndex;not null"`
+	Email        string `gorm:"size:320;uniqueIndex;not null"`
 	Name         string
 	Nickname     string
 	Avatar       string

@@ -4,5 +4,5 @@ package model
 // roles; this table is the sole authority for user->role assignment.
 type UserRole struct {
 	UserID   uint64 `gorm:"primaryKey"`
-	RoleCode string `gorm:"primaryKey"`
+	RoleCode string `gorm:"size:766;primaryKey"`
 }

@@ -9,7 +9,7 @@ import (
 // Dictionary is a named lookup set (e.g. "gender") keyed by Type.
 type Dictionary struct {
 	ID          uint64 `gorm:"primaryKey"`
-	Type        string `gorm:"uniqueIndex;not null"`
+	Type        string `gorm:"size:768;uniqueIndex;not null"`
 	Name        string
 	Description string
 	Status      bool `gorm:"not null;default:true"`

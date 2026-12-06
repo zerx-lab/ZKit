@@ -6,7 +6,7 @@ import "time"
 // the emailed token is stored; tokens are single-use and time-limited.
 type PasswordResetToken struct {
 	ID        uint64    `gorm:"primaryKey"`
-	TokenHash string    `gorm:"uniqueIndex;not null"`
+	TokenHash string    `gorm:"size:64;uniqueIndex;not null"`
 	UserID    uint64    `gorm:"index;not null"`
 	ExpiresAt time.Time `gorm:"not null"`
 	UsedAt    *time.Time

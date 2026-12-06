@@ -2,14 +2,14 @@ package model
 
 import "time"
 
-// OperationLog is an append-only record of a mutating or failed RPC. Rows with
+// OperationLog records audited RPCs and authenticated HTTP writes. Rows with
 // Status != "ok" double as the error log (no separate table).
 type OperationLog struct {
 	ID        uint64    `gorm:"primaryKey"`
 	CreatedAt time.Time `gorm:"index"`
 	UserID    uint64    `gorm:"index"`
 	UserEmail string
-	Procedure string `gorm:"index"`
+	Procedure string `gorm:"size:768;index"`
 	Method    string
 	IP        string
 	UserAgent string
@@ -25,7 +25,7 @@ type LoginLog struct {
 	ID        uint64    `gorm:"primaryKey"`
 	CreatedAt time.Time `gorm:"index"`
 	UserID    uint64    `gorm:"index"`
-	Email     string    `gorm:"index"`
+	Email     string    `gorm:"size:320;index"`
 	IP        string
 	UserAgent string
 	Success   bool

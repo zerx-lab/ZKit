@@ -17,7 +17,7 @@ const (
 type File struct {
 	ID          uint64 `gorm:"primaryKey"`
 	Name        string
-	Key         string `gorm:"uniqueIndex;not null"`
+	Key         string `gorm:"size:768;uniqueIndex;not null"`
 	URL         string
 	Size        int64
 	ContentType string
