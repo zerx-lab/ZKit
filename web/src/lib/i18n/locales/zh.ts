@@ -182,6 +182,7 @@ export const zh: typeof en = {
     importFailures: "{count} 行失败：",
     importSelect: "选择 Excel 文件（.xlsx）",
     disableTotp: "关闭双因素认证",
+    disableTotpDesc: "要关闭 {email} 的双因素认证吗？该用户需重新设置才能恢复保护。",
     disableTotpToast: "已为用户关闭双因素认证",
     rolesLabel: "角色（可多选）",
   },

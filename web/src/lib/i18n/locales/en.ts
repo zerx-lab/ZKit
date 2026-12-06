@@ -181,6 +181,7 @@ export const en = {
     importFailures: "{count} row(s) failed:",
     importSelect: "Select Excel file (.xlsx)",
     disableTotp: "Disable 2FA",
+    disableTotpDesc: "Disable two-factor authentication for {email}? They will need to set it up again to restore protection.",
     disableTotpToast: "2FA disabled for user",
     rolesLabel: "Roles (select one or more)",
   },

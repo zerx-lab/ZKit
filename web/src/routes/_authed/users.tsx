@@ -420,7 +420,7 @@ function UserRowActions({ user }: { user: User }) {
       </Can>
       {user.totpEnabled && (
         <Can code="user:update">
-          <DisableTotpButton user={user} />
+          <DisableTotpDialog user={user} />
         </Can>
       )}
       <Can code="user:delete">
@@ -430,8 +430,9 @@ function UserRowActions({ user }: { user: User }) {
   );
 }
 
-function DisableTotpButton({ user }: { user: User }) {
+function DisableTotpDialog({ user }: { user: User }) {
   const { t } = useI18n();
+  const [open, setOpen] = useState(false);
   const invalidate = useInvalidateUsers();
   const mutation = useMutation(disableUserTotp);
 
@@ -439,6 +440,7 @@ function DisableTotpButton({ user }: { user: User }) {
     try {
       await mutation.mutateAsync({ id: user.id });
       toast.success(t("users.disableTotpToast"));
+      setOpen(false);
       await invalidate();
     } catch (err) {
       toast.error(err instanceof ConnectError ? err.message : t("register.failed"));
@@ -446,14 +448,27 @@ function DisableTotpButton({ user }: { user: User }) {
   };
 
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      disabled={mutation.isPending}
-      onClick={() => void handleDisable()}
-    >
-      {t("users.disableTotp")}
-    </Button>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="danger-ghost" size="sm" disabled={mutation.isPending}>
+          {t("users.disableTotp")}
+        </Button>
+      </DialogTrigger>
+      <DialogContent showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle>{t("users.disableTotp")}</DialogTitle>
+          <DialogDescription>{t("users.disableTotpDesc", { email: user.email })}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>
+            {t("common.cancel")}
+          </Button>
+          <Button variant="destructive" disabled={mutation.isPending} onClick={() => void handleDisable()}>
+            {t("users.disableTotp")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
