@@ -34,21 +34,39 @@ func countMenusByName(t *testing.T, db *gorm.DB, name string) int64 {
 	return n
 }
 
-func TestSeedKeepsDeletedBuiltinJob(t *testing.T) {
+func TestSeedKeepsRenamedAndDeletedBuiltinJob(t *testing.T) {
 	db := newSeededDB(t)
 	var job model.ScheduledJob
 	if err := db.Where("handler = ?", "log_cleanup").First(&job).Error; err != nil {
 		t.Fatal(err)
 	}
+	originalName := job.Name
+	job.Name = "modified cleanup"
+	job.Handler = "session_cleanup"
+	job.CronExpr = "0 5 * * *"
+	job.Enabled = false
+	if err := db.Model(&job).Updates(map[string]any{"name": job.Name, "handler": job.Handler, "cron_expr": job.CronExpr, "enabled": job.Enabled}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := Seed(db, nil); err != nil {
+		t.Fatalf("restart after renaming built-in job: %v", err)
+	}
+	var active []model.ScheduledJob
+	if err := db.Where("name IN ?", []string{job.Name, originalName}).Find(&active).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(active) != 1 || active[0].ID != job.ID || active[0].Handler != job.Handler || active[0].CronExpr != job.CronExpr || active[0].Enabled {
+		t.Fatalf("seed changed edited job or created another row: %+v", active)
+	}
 	if err := db.Delete(&job).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := Seed(db, nil); err != nil {
-		t.Fatalf("seed after deleting built-in job: %v", err)
+		t.Fatalf("restart after deleting renamed job: %v", err)
 	}
-	var active int64
-	if err := db.Model(&model.ScheduledJob{}).Where("name = ?", job.Name).Count(&active).Error; err != nil || active != 0 {
-		t.Fatalf("deleted job became active: count=%d err=%v", active, err)
+	var activeCount int64
+	if err := db.Model(&model.ScheduledJob{}).Where("name IN ?", []string{job.Name, originalName}).Count(&activeCount).Error; err != nil || activeCount != 0 {
+		t.Fatalf("deleted job became active: count=%d err=%v", activeCount, err)
 	}
 }
 

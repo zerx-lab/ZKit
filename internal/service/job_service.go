@@ -148,8 +148,16 @@ func (s *JobService) RunJobNow(ctx context.Context, req *connect.Request[zerxv1.
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	if s.scheduler != nil {
-		if err := s.scheduler.RunNow(job.ID, job.Name, job.Handler); err != nil {
+	if s.scheduler == nil {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("scheduler unavailable"))
+	}
+	if err := s.scheduler.RunNow(job.ID, job.Name, job.Handler); err != nil {
+		switch {
+		case errors.Is(err, jobs.ErrHandlerDisabled):
+			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+		case errors.Is(err, context.Canceled):
+			return nil, connect.NewError(connect.CodeUnavailable, err)
+		default:
 			return nil, connect.NewError(connect.CodeInvalidArgument, err)
 		}
 	}

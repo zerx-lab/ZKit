@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/glebarez/sqlite"
@@ -133,45 +134,30 @@ func TestRunNowPanicHandler(t *testing.T) {
 	}
 }
 
-// TestRunNowSkippedWhenHandlerDisabled verifies that a handler gated off by
-// SetHandlerEnabled does not execute and records no JobExecution.
-func TestRunNowSkippedWhenHandlerDisabled(t *testing.T) {
-	db := newJobDB(t)
-
-	called := make(chan struct{}, 1)
-	registry := Registry{
-		"plg_x_job": {
-			Description: "plugin job",
-			Handler: func(context.Context) error {
-				called <- struct{}{}
-				return nil
-			},
-		},
-	}
-	sched, err := New(db, registry, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err != nil {
-		t.Fatalf("New scheduler: %v", err)
-	}
-	// Gate the handler off.
-	sched.SetHandlerEnabled(func(h string) bool { return h != "plg_x_job" })
-
-	jobID := insertJob(t, db, "myjob_x", "plg_x_job")
-	if err := sched.RunNow(jobID, "myjob_x", "plg_x_job"); err != nil {
-		t.Fatalf("RunNow: %v", err)
-	}
-
-	select {
-	case <-called:
-		t.Fatal("disabled handler should not have run")
-	case <-time.After(500 * time.Millisecond):
-	}
-	var n int64
-	if err := db.Model(&model.JobExecution{}).Where("job_id = ?", jobID).Count(&n).Error; err != nil {
-		t.Fatalf("count: %v", err)
-	}
-	if n != 0 {
-		t.Fatalf("expected no JobExecution for skipped job, got %d", n)
-	}
+func TestRunNowRejectsDisabledHandler(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := newJobDB(t)
+		sqlDB, err := db.DB()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = sqlDB.Close() })
+		var runs int
+		sched := newReplica(t, db, Registry{"plg_x_job": {Handler: func(context.Context) error { runs++; return nil }}})
+		sched.SetHandlerEnabled(func(string) bool { return false })
+		jobID := insertJob(t, db, "myjob_x", "plg_x_job")
+		if err := sched.RunNow(jobID, "myjob_x", "plg_x_job"); !errors.Is(err, ErrHandlerDisabled) {
+			t.Fatalf("RunNow = %v, want ErrHandlerDisabled", err)
+		}
+		synctest.Wait()
+		if runs != 0 {
+			t.Fatal("disabled plugin handler ran")
+		}
+		var n int64
+		if err := db.Model(&model.JobExecution{}).Where("job_id = ?", jobID).Count(&n).Error; err != nil || n != 0 {
+			t.Fatalf("disabled handler produced %d execution records, err=%v", n, err)
+		}
+	})
 }
 
 func TestRunNowErrorHandler(t *testing.T) {

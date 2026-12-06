@@ -193,6 +193,7 @@ func Migrate(db *gorm.DB, extra []*gormigrate.Migration) error {
 			},
 			Rollback: func(*gorm.DB) error { return nil },
 		},
+		scheduledJobIdentityMigration,
 	}
 
 	migrations = append(migrations, extra...)

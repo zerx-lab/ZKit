@@ -53,6 +53,66 @@ func TestMigrateCreatesUserRolesTable(t *testing.T) {
 	}
 }
 
+func TestMigrateBackfillsBuiltinJobIdentity(t *testing.T) {
+	db := openTestDB(t)
+	if err := Migrate(db, nil); err != nil {
+		t.Fatal(err)
+	}
+	migrator := db.Migrator()
+	if err := migrator.DropIndex(&model.ScheduledJob{}, "BuiltinKey"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("ALTER TABLE scheduled_jobs DROP COLUMN builtin_key").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("ALTER TABLE scheduled_jobs DROP COLUMN last_scheduled_at").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("DELETE FROM migrations WHERE id = ?", scheduledJobIdentityMigration.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	legacy := []model.ScheduledJob{
+		{Name: "legacy renamed logs", Handler: "log_cleanup", CronExpr: "0 5 * * *"},
+		{Name: "legacy deleted sessions", Handler: "custom_cleanup", CronExpr: "0 5 * * *", Description: "清理已过期的用户会话"},
+		{Name: "custom extra logs", Handler: "log_cleanup", CronExpr: "0 6 * * *", Enabled: true},
+	}
+	if err := db.Omit("BuiltinKey", "LastScheduledAt").Create(&legacy).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Delete(&legacy[1]).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(db, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := Seed(db, nil); err != nil {
+		t.Fatal(err)
+	}
+	var jobs []model.ScheduledJob
+	if err := db.Unscoped().Order("id ASC").Find(&jobs).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 4 {
+		t.Fatalf("want original rows plus one previously unseeded job, got %+v", jobs)
+	}
+	for i, before := range legacy {
+		after := jobs[i]
+		if after.ID != before.ID || after.Name != before.Name || after.Handler != before.Handler ||
+			after.CronExpr != before.CronExpr || after.Description != before.Description ||
+			after.Enabled != before.Enabled || after.DeletedAt.Valid != before.DeletedAt.Valid ||
+			!after.DeletedAt.Time.Equal(before.DeletedAt.Time) {
+			t.Fatalf("legacy job changed: before=%+v after=%+v", before, after)
+		}
+	}
+	if jobs[0].BuiltinKey == nil || *jobs[0].BuiltinKey != "log_cleanup" ||
+		jobs[1].BuiltinKey == nil || *jobs[1].BuiltinKey != "session_cleanup" || jobs[2].BuiltinKey != nil {
+		t.Fatalf("wrong built-in identities recovered: %+v", jobs)
+	}
+	if jobs[3].Handler != "auth_state_cleanup" || !jobs[3].Enabled {
+		t.Fatalf("missing active built-in auth cleanup: %+v", jobs[3])
+	}
+}
+
 func TestMigrateBackfillsJobRevision(t *testing.T) {
 	db := openTestDB(t)
 	if err := Migrate(db, nil); err != nil {

@@ -26,27 +26,58 @@ type jobSchedule struct {
 	Handler          string
 	CronExpr         string
 	ScheduleRevision uint64
+	CreatedAt        time.Time
 }
 
 func enabledSchedules(db *gorm.DB) *gorm.DB {
-	return db.Model(&model.ScheduledJob{}).Select("id", "name", "handler", "cron_expr", "schedule_revision").Where("enabled = ?", true)
+	return db.Model(&model.ScheduledJob{}).Select("id", "name", "handler", "cron_expr", "schedule_revision", "created_at").Where("enabled = ?", true)
 }
+
+// ErrHandlerDisabled reports that a plugin has disabled the handler.
+var ErrHandlerDisabled = errors.New("该任务处理器所属插件已禁用")
 
 type scheduledEntry struct {
 	schedule jobSchedule
 	cronID   uuid.UUID
 }
 
+// occurrenceMonitor hands the planned instant to the job's before-run hook.
+// Hooks run in order for a regular cron job: gocron starts the monitor and
+// before-run hook before arming the next timer. No executor queue or gocron
+// RunNow is used here. Job.LastRunStartedAt measures actual start, and Job.NextRun
+// is a mutable scheduler snapshot, so neither identifies this invocation.
+// In v2.23.2 JobSchedulingDelay selects the latest pending planned instant at or
+// before actual start (or the earliest if the clock moved backwards).
+type occurrenceMonitor struct {
+	planned sync.Map // uuid.UUID -> time.Time, consumed by the before-run hook
+}
+
+func (m *occurrenceMonitor) JobSchedulingDelay(job gocron.Job, scheduled, _ time.Time) {
+	m.planned.Store(job.ID(), scheduled)
+}
+
+func (*occurrenceMonitor) SchedulerStarted()                          {}
+func (*occurrenceMonitor) SchedulerStopped()                          {}
+func (*occurrenceMonitor) SchedulerShutdown()                         {}
+func (*occurrenceMonitor) JobRegistered(gocron.Job)                   {}
+func (*occurrenceMonitor) JobUnregistered(gocron.Job)                 {}
+func (*occurrenceMonitor) JobStarted(gocron.Job)                      {}
+func (*occurrenceMonitor) JobRunning(gocron.Job)                      {}
+func (*occurrenceMonitor) JobFailed(gocron.Job, error)                {}
+func (*occurrenceMonitor) JobCompleted(gocron.Job)                    {}
+func (*occurrenceMonitor) JobExecutionTime(gocron.Job, time.Duration) {}
+func (*occurrenceMonitor) ConcurrencyLimitReached(string, gocron.Job) {}
+
 // Scheduler runs enabled ScheduledJob rows on their cron schedules, recording a
 // JobExecution per run. It is constructed in main and injected into the server.
 type Scheduler struct {
-	sch      gocron.Scheduler
-	db       *gorm.DB
-	registry Registry
-	logger   *slog.Logger
-	locker   dbLocker
-	ctx      context.Context
-	cancel   context.CancelFunc
+	sch         gocron.Scheduler
+	db          *gorm.DB
+	registry    Registry
+	logger      *slog.Logger
+	occurrences *occurrenceMonitor
+	ctx         context.Context
+	cancel      context.CancelFunc
 
 	// Serialize DB reads and the resulting map changes so an old snapshot cannot
 	// overwrite a newer local refresh. Cancel ctx before waiting for this mutex.
@@ -61,15 +92,20 @@ type Scheduler struct {
 
 // New builds a Scheduler. Call Start to load and schedule enabled jobs.
 func New(db *gorm.DB, registry Registry, logger *slog.Logger) (*Scheduler, error) {
-	sch, err := gocron.NewScheduler()
+	return newScheduler(db, registry, logger)
+}
+
+func newScheduler(db *gorm.DB, registry Registry, logger *slog.Logger, options ...gocron.SchedulerOption) (*Scheduler, error) {
+	occurrences := &occurrenceMonitor{}
+	sch, err := gocron.NewScheduler(append(options, gocron.WithSchedulerMonitor(occurrences))...)
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Scheduler{
 		sch: sch, db: db, registry: registry, logger: logger,
-		locker: dbLocker{db: db, owner: uuid.NewString(), ttl: 30 * time.Second},
-		ctx: ctx, cancel: cancel, jobs: make(map[uint64]scheduledEntry),
+		occurrences: occurrences,
+		ctx:         ctx, cancel: cancel, jobs: make(map[uint64]scheduledEntry),
 	}, nil
 }
 
@@ -108,7 +144,7 @@ func (s *Scheduler) Start() error {
 	return nil
 }
 
-// The refresh loop is local to each replica, so it runs outside cron's leases.
+// Schedule refresh is local to each replica and does not claim occurrences.
 func (s *Scheduler) refreshLoop(done chan<- struct{}) {
 	defer close(done)
 	ticker := time.NewTicker(refreshInterval)
@@ -175,6 +211,7 @@ func (s *Scheduler) RefreshJob(id uint64) {
 }
 
 func (s *Scheduler) applyLocked(job jobSchedule) {
+	job.CreatedAt = job.CreatedAt.UTC()
 	if entry, ok := s.jobs[job.ID]; ok && entry.schedule == job {
 		return
 	}
@@ -186,9 +223,16 @@ func (s *Scheduler) applyLocked(job jobSchedule) {
 	}
 	j, err := s.sch.NewJob(
 		gocron.CronJob(job.CronExpr, false),
-		gocron.NewTask(func(ctx context.Context) { s.runScheduled(ctx, job, desc.Handler) }),
+		gocron.NewTask(func(ctx context.Context) {
+			// Admission committed. Finish even if the schedule is replaced.
+			s.run(context.WithoutCancel(ctx), job.ID, job.Name, desc.Handler)
+		}),
 		gocron.WithContext(s.ctx),
 		gocron.WithName(job.Name),
+		gocron.WithCronImplementation(&replicaCron{Cron: gocron.NewDefaultCron(false), anchor: job.CreatedAt}),
+		gocron.WithEventListeners(gocron.BeforeJobRunsSkipIfBeforeFuncErrors(func(id uuid.UUID, _ string) error {
+			return s.admitScheduled(id, job)
+		})),
 	)
 	if err != nil {
 		s.logger.Warn("schedule job failed", "job", job.Name, "err", err)
@@ -204,20 +248,21 @@ func (s *Scheduler) removeLocked(id uint64) {
 	}
 }
 
-func (s *Scheduler) runScheduled(ctx context.Context, job jobSchedule, h HandlerFunc) {
-	if ctx.Err() != nil || !s.handlerAllowed(job.Handler) {
-		return
+func (s *Scheduler) admitScheduled(id uuid.UUID, job jobSchedule) error {
+	planned, ok := s.occurrences.planned.LoadAndDelete(id)
+	if !ok {
+		err := errors.New("gocron did not report a planned time")
+		s.logger.Warn("claim scheduled job failed", "job", job.Name, "err", err)
+		return err
 	}
-	if err := s.locker.claim(ctx, job); err != nil {
-		if !errors.Is(err, errLockHeld) && !errors.Is(err, errObsoleteSchedule) && ctx.Err() == nil {
-			s.logger.Warn("claim scheduled job failed", "job", job.Name, "err", err)
-		}
-		return
+	if !s.handlerAllowed(job.Handler) {
+		return ErrHandlerDisabled
 	}
-	if ctx.Err() == nil {
-		// Once admitted, let the run finish even if the schedule is replaced.
-		s.run(context.WithoutCancel(ctx), job.ID, job.Name, h)
+	err := claimScheduled(s.ctx, s.db, job, planned.(time.Time))
+	if err != nil && !errors.Is(err, errScheduleNotClaimed) && s.ctx.Err() == nil {
+		s.logger.Warn("claim scheduled job failed", "job", job.Name, "err", err)
 	}
+	return err
 }
 
 // run records a JobExecution around the handler and updates LastRunAt.
@@ -256,7 +301,8 @@ func (s *Scheduler) run(ctx context.Context, jobID uint64, name string, h Handle
 	}
 }
 
-// RunNow executes a registered handler immediately (recording an execution).
+// RunNow admits an asynchronous manual run regardless of the schedule's enabled
+// flag. Disabled plugin handlers are rejected before launching the run.
 func (s *Scheduler) RunNow(jobID uint64, name, handler string) error {
 	desc, ok := s.registry[handler]
 	if !ok {
@@ -265,14 +311,10 @@ func (s *Scheduler) RunNow(jobID uint64, name, handler string) error {
 	if err := s.ctx.Err(); err != nil {
 		return err
 	}
-	go func() {
-		if !s.handlerAllowed(handler) {
-			s.logger.Info("job skipped: plugin disabled", "job", name, "handler", handler)
-			return
-		}
-		s.run(context.Background(), jobID, name, desc.Handler)
-	}()
-
+	if !s.handlerAllowed(handler) {
+		return ErrHandlerDisabled
+	}
+	go s.run(context.Background(), jobID, name, desc.Handler)
 	return nil
 }
 

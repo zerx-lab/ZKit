@@ -3,67 +3,30 @@ package jobs
 import (
 	"context"
 	"errors"
-	"strconv"
 	"time"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"github.com/zerx-lab/zkit/internal/model"
 )
 
-var (
-	errLockHeld         = errors.New("job lease already held")
-	errObsoleteSchedule = errors.New("job schedule no longer current")
-)
+var errScheduleNotClaimed = errors.New("scheduled occurrence already claimed, overtaken, or obsolete")
 
-// dbLocker backs scheduled runs with leases on immutable job IDs. Locks are
-// released only by TTL expiry, which tolerates clock skew between replicas.
-//
-// Constraint: ttl must satisfy maxClockSkew (NTP < 1s) < ttl < the smallest
-// cron interval (60s for 5-field CronJob). Built-in cleanup jobs run sub-second,
-// far below the 30s ttl, so no in-flight job is double-fired. A new job whose
-// runtime exceeds the ttl, deployed multi-replica, requires raising the ttl.
-type dbLocker struct {
-	db    *gorm.DB
-	owner string
-	ttl   time.Duration
-}
-
-// claim validates the scheduled callback and acquires its lease in one
-// transaction. A stale callback cannot consume the current schedule's lease.
-func (l *dbLocker) claim(ctx context.Context, job jobSchedule) error {
-	key := "scheduled-job:" + strconv.FormatUint(job.ID, 10)
-	return l.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// Start with a write so SQLite does not need to upgrade a read lock.
-		// On conflict this leaves the existing lease untouched.
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).
-			Create(&model.JobLock{LockKey: key, ExpiresAt: time.Unix(0, 0)}).Error; err != nil {
-			return err
-		}
-		// Serialize admission with job updates and deletion. SQLite already
-		// holds the database write lock from the insert above.
-		var current jobSchedule
-		err := enabledSchedules(tx).Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", job.ID).Take(&current).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return errObsoleteSchedule
-		}
-		if err != nil {
-			return err
-		}
-		if current != job {
-			return errObsoleteSchedule
-		}
-		now := time.Now()
-		res := tx.Model(&model.JobLock{}).
-			Where("lock_key = ? AND expires_at < ?", key, now).
-			Updates(map[string]any{"owner": l.owner, "acquired_at": now, "expires_at": now.Add(l.ttl)})
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected == 0 {
-			return errLockHeld
-		}
-		return nil
-	})
+// claimScheduled atomically advances the job's planned-time watermark. Older
+// callbacks cannot replay after a later occurrence was admitted. The revision
+// rejects callbacks from obsolete registrations without consuming a current tick.
+func claimScheduled(ctx context.Context, db *gorm.DB, job jobSchedule, planned time.Time) error {
+	planned = planned.UTC()
+	result := db.WithContext(ctx).Model(&model.ScheduledJob{}).
+		Where("id = ? AND enabled = ? AND schedule_revision = ?", job.ID, true, job.ScheduleRevision).
+		Where("name = ? AND handler = ? AND cron_expr = ?", job.Name, job.Handler, job.CronExpr).
+		Where("last_scheduled_at IS NULL OR last_scheduled_at < ?", planned).
+		UpdateColumn("last_scheduled_at", planned)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return errScheduleNotClaimed
+	}
+	return nil
 }

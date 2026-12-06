@@ -4,20 +4,25 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/go-co-op/gocron/v2"
 	"github.com/google/uuid"
+	"github.com/jonboulle/clockwork"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
+	"github.com/zerx-lab/zkit/internal/database"
 	"github.com/zerx-lab/zkit/internal/model"
 )
 
-func newReplica(t *testing.T, db *gorm.DB, registry Registry) *Scheduler {
+func newReplica(t *testing.T, db *gorm.DB, registry Registry, opts ...gocron.SchedulerOption) *Scheduler {
 	t.Helper()
-	s, err := New(db, registry, slog.Default())
+	s, err := newScheduler(db, registry, slog.Default(), opts...)
 	if err != nil {
 		t.Fatalf("new scheduler: %v", err)
 	}
@@ -152,6 +157,151 @@ func TestCronFireClaimsOneReplica(t *testing.T) {
 	})
 }
 
+type laggingCronClock struct {
+	clockwork.Clock
+	first sync.Once
+	delay time.Duration
+}
+
+func (c *laggingCronClock) AfterFunc(delay time.Duration, f func()) clockwork.Timer {
+	c.first.Do(func() { delay += c.delay })
+	return c.Clock.AfterFunc(delay, f)
+}
+
+func TestLateCronOccurrenceAcrossReplicas(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := newJobDB(t)
+		sqlDB, err := db.DB()
+		if err != nil {
+			t.Fatal(err)
+		}
+		sqlDB.SetMaxOpenConns(1)
+		t.Cleanup(func() { _ = sqlDB.Close() })
+		testLateOccurrence(t, db, db)
+	})
+}
+
+func TestPostgresCronOccurrenceAcrossReplicas(t *testing.T) {
+	dsn := os.Getenv("ZKIT_TEST_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("ZKIT_TEST_POSTGRES_DSN must point to a dedicated test database")
+	}
+	synctest.Test(t, func(t *testing.T) {
+		open := func() *gorm.DB {
+			db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sqlDB, err := db.DB()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = sqlDB.Close() })
+			return db
+		}
+		a, b := open(), open()
+		if err := database.Migrate(a, nil); err != nil {
+			t.Fatal(err)
+		}
+		testLateOccurrence(t, a, b)
+	})
+}
+
+func testLateOccurrence(t *testing.T, dbA, dbB *gorm.DB) {
+	t.Helper()
+	fired := make(chan string, 8)
+	key := "replicated_" + uuid.NewString()
+	registry := func(replica string) Registry {
+		return Registry{key: {Handler: func(context.Context) error { fired <- replica; return nil }}}
+	}
+	job := model.ScheduledJob{Name: key, Handler: key, Enabled: true, CronExpr: "CRON_TZ=UTC * * * * *"}
+	if err := dbA.Create(&job).Error; err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := dbA.Where("job_id = ?", job.ID).Delete(&model.JobExecution{}).Error; err != nil {
+			t.Error(err)
+		}
+		if err := dbA.Unscoped().Delete(&job).Error; err != nil {
+			t.Error(err)
+		}
+	})
+	const lag = 45 * time.Second
+	lateClock := &laggingCronClock{Clock: clockwork.NewRealClock(), delay: lag}
+	a := newReplica(t, dbA, registry("A"))
+	b := newReplica(t, dbB, registry("B"), gocron.WithClock(lateClock))
+	start := func(replica *Scheduler) {
+		if err := replica.Start(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start(a)
+	start(b)
+	synctest.Wait()
+	first := time.Now().UTC().Truncate(time.Minute).Add(time.Minute)
+	assertExecutions := func(at time.Time, want int) {
+		t.Helper()
+		time.Sleep(time.Until(at))
+		synctest.Wait()
+		var recorded int64
+		if err := dbA.Model(&model.JobExecution{}).Where("job_id = ?", job.ID).Count(&recorded).Error; err != nil {
+			t.Fatal(err)
+		}
+		if len(fired) != want || recorded != int64(want) {
+			t.Fatalf("at planned tick %+v after first: handler calls=%d, records=%d, want %d of each", at.Sub(first), len(fired), recorded, want)
+		}
+	}
+	assertExecutions(first, 1)
+	if err := a.Shutdown(); err != nil {
+		t.Fatal(err)
+	}
+	start(newReplica(t, dbA, registry("A restarted")))
+	assertExecutions(first.Add(lag), 1) // B finally dispatches the first occurrence.
+	requireCron(t, b, key, job.CronExpr)
+	next, err := b.sch.Jobs()[0].NextRun()
+	if err != nil || !next.Equal(first.Add(time.Minute)) {
+		t.Fatalf("late replica did not advance past the duplicate: next=%s err=%v", next, err)
+	}
+	assertExecutions(first.Add(time.Minute), 2) // Both replicas reach the next tick.
+}
+
+func TestIntervalCronSharesPhaseAcrossReplicaStarts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := newJobDB(t)
+		sqlDB, err := db.DB()
+		if err != nil {
+			t.Fatal(err)
+		}
+		sqlDB.SetMaxOpenConns(1)
+		t.Cleanup(func() { _ = sqlDB.Close() })
+		fired := make(chan struct{}, 4)
+		registry := Registry{"test": {Handler: func(context.Context) error { fired <- struct{}{}; return nil }}}
+		job := model.ScheduledJob{Name: "interval", Handler: "test", Enabled: true, CronExpr: "@every 5s"}
+		if err := db.Create(&job).Error; err != nil {
+			t.Fatal(err)
+		}
+		a := newReplica(t, db, registry)
+		if err := a.Start(); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(2 * time.Second)
+		b := newReplica(t, db, registry)
+		if err := b.Start(); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(6 * time.Second)
+		synctest.Wait()
+		if len(fired) != 1 {
+			t.Fatalf("replicas reached %d handler calls before the second interval, want 1", len(fired))
+		}
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if len(fired) != 2 {
+			t.Fatalf("replicas reached %d handler calls after the second interval, want 2", len(fired))
+		}
+	})
+}
+
 func TestStaleCronCallbacksDoNotFire(t *testing.T) {
 	for _, tt := range []struct {
 		name          string
@@ -168,8 +318,7 @@ func TestStaleCronCallbacksDoNotFire(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			db := newJobDB(t)
-			var runs int
-			handler := func(context.Context) error { runs++; return nil }
+			handler := func(context.Context) error { return nil }
 			registry := Registry{"test": {Handler: handler}, "other": {Handler: handler}}
 			a, b := newReplica(t, db, registry), newReplica(t, db, registry)
 			id := insertJob(t, db, "original", "test")
@@ -195,22 +344,15 @@ func TestStaleCronCallbacksDoNotFire(t *testing.T) {
 			}
 			a.RefreshJob(id)
 			// Replica B is still on its old snapshot when its cron callback fires.
-			b.runScheduled(context.Background(), b.jobs[id].schedule, handler)
-			if runs != 0 {
-				t.Fatal("obsolete callback ran before remote refresh")
+			ctx := context.Background()
+			planned := time.Now().UTC().Truncate(time.Minute)
+			if err := claimScheduled(ctx, db, b.jobs[id].schedule, planned); !errors.Is(err, errScheduleNotClaimed) {
+				t.Fatalf("obsolete callback was not rejected: %v", err)
 			}
 			if !tt.removed {
-				a.runScheduled(context.Background(), a.jobs[id].schedule, handler)
-				if runs != 1 {
-					t.Fatal("obsolete callback consumed the current schedule's lease")
+				if err := claimScheduled(ctx, db, a.jobs[id].schedule, planned); err != nil {
+					t.Fatalf("current schedule could not claim its tick after the obsolete callback: %v", err)
 				}
-			}
-			var executions int64
-			if err := db.Model(&model.JobExecution{}).Where("job_id = ?", id).Count(&executions).Error; err != nil {
-				t.Fatal(err)
-			}
-			if executions != int64(runs) {
-				t.Fatalf("recorded %d executions for %d runs", executions, runs)
 			}
 		})
 	}

@@ -5,8 +5,10 @@ package jobs
 
 import (
 	"context"
+	"strings"
 	"time"
 
+	"github.com/go-co-op/gocron/v2"
 	"github.com/robfig/cron/v3"
 	"gorm.io/gorm"
 
@@ -55,6 +57,40 @@ func NewRegistry(db *gorm.DB) Registry {
 			},
 		},
 	}
+}
+
+// replicaCron keeps gocron's calendar parsing, but anchors @every intervals
+// to the persisted creation time instead of each replica's startup time.
+// robfig's @every durations have whole-second precision.
+type replicaCron struct {
+	gocron.Cron
+	anchor time.Time
+	delay  time.Duration
+}
+
+func (c *replicaCron) IsValid(expr string, location *time.Location, now time.Time) error {
+	if strings.Contains(expr, "@every ") {
+		schedule, err := cron.ParseStandard(expr)
+		if err != nil {
+			return err
+		}
+		if interval, ok := schedule.(cron.ConstantDelaySchedule); ok {
+			c.anchor = c.anchor.Truncate(time.Second)
+			c.delay = interval.Delay
+			return nil
+		}
+	}
+	return c.Cron.IsValid(expr, location, now)
+}
+
+func (c *replicaCron) Next(from time.Time) time.Time {
+	if c.delay == 0 {
+		return c.Cron.Next(from)
+	}
+	if from.Before(c.anchor) {
+		return c.anchor.Add(c.delay)
+	}
+	return from.Add(c.delay - from.Sub(c.anchor)%c.delay)
 }
 
 // ValidCron reports whether expr is a cron expression gocron can schedule
