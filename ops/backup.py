@@ -98,6 +98,7 @@ def require_clean_cluster(image, volume):
 
 
 def digest(stream):
+    stream.seek(0)
     checksum = hashlib.sha256()
     buffer = memoryview(bytearray(256 * 1024))
     while (length := stream.readinto(buffer)):
@@ -187,7 +188,7 @@ def verified(source):
     with contextlib.ExitStack() as stack:
         streams = {}
         for key, filename in ARCHIVES.items():
-            stream = stack.enter_context((source / filename).open("rb"))
+            stream = stack.enter_context((source / filename).open("rb", buffering=0))
             if digest(stream) != manifest["sha256"][filename]:
                 raise ValueError(f"SHA-256 mismatch for {filename}")
             check_archive(stream, pgdata=key == "pgdata")

@@ -6,7 +6,7 @@ import tarfile
 import tempfile
 import unittest
 
-from backup import restore, verified
+from backup import digest, restore, verified
 
 
 def archive(path, filename, content):
@@ -37,6 +37,13 @@ class BackupFormatTest(unittest.TestCase):
             "postgres_image_id": "sha256:" + "1" * 64,
             "sha256": checksums,
         }), encoding="utf-8")
+
+    def test_digest_covers_archive_after_write(self):
+        with tempfile.TemporaryFile() as stream:
+            content = (self.source / "postgres.tar").read_bytes()
+            stream.write(content)
+            self.assertEqual(digest(stream), hashlib.sha256(content).hexdigest())
+            self.assertEqual(stream.read(), content)
 
     def test_verifies_both_archives_and_returns_their_payloads(self):
         with verified(self.source) as (_, streams):
