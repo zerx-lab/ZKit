@@ -103,15 +103,16 @@ func (*agentTarget) Type() string {
 // cache when this binary is installed via `go install` (not run from a checkout).
 const templateRepoURL = "https://github.com/zerx-lab/ZKit.git"
 
-// localStorageKeys are the full localStorage key literals whose "zerx." prefix
-// is rewritten to "<newShort>.". Enumerated whole (not prefix-matched) so the
-// proto package "zerx.v1" is never touched.
-var localStorageKeys = []string{
-	"zerx.theme",
-	"zerx.locale",
-	"zerx.accessToken",
-	"zerx.refreshToken",
-	"zerx.sessionId",
+// storageKeySuffixes lists the project-scoped keys without their prefix.
+var storageKeySuffixes = []string{
+	"theme",
+	"accent",
+	"sidebar.closed",
+	"sidebar.collapsed",
+	"locale",
+	"accessToken",
+	"refreshToken",
+	"sessionId",
 }
 
 func runNew(newModule, destDir, brand, db, from string, agent agentTarget) error {
@@ -136,7 +137,6 @@ func runNew(newModule, destDir, brand, db, from string, agent agentTarget) error
 	if oldModule == "" {
 		return fmt.Errorf("could not determine source module path from go.mod")
 	}
-	oldShort := path.Base(oldModule)
 
 	newShort := sanitize(path.Base(newModule))
 	if newShort == "" {
@@ -169,16 +169,7 @@ func runNew(newModule, destDir, brand, db, from string, agent agentTarget) error
 	}
 	files.paths = filterAgentAssets(files.paths, agent)
 
-	r := &rewriter{
-		oldModule: oldModule,
-		newModule: newModule,
-		oldShort:  oldShort,
-		newShort:  newShort,
-		oldBrand:  oldBrand,
-		newBrand:  brand,
-		newDB:     db,
-		dbRe:      regexp.MustCompile(`\b` + regexp.QuoteMeta(oldDB) + `\b`),
-	}
+	r := newRewriter(oldModule, newModule, newShort, brand, db)
 
 	names := templatePlugins(files.paths)
 	services := make(map[string]bool)
@@ -252,12 +243,50 @@ func runNew(newModule, destDir, brand, db, from string, agent agentTarget) error
 type rewriter struct {
 	oldModule string
 	newModule string
-	oldShort  string
-	newShort  string
-	oldBrand  string
-	newBrand  string
-	newDB     string
+	newBrand  []byte
+	newDB     []byte
 	dbRe      *regexp.Regexp
+	textRe    *regexp.Regexp
+	text      map[string][]byte
+}
+
+func newRewriter(oldModule, newModule, newShort, brand, db string) *rewriter {
+	oldShort := sanitize(path.Base(oldModule))
+	dbPattern := `\b` + regexp.QuoteMeta(oldDB) + `\b`
+	r := &rewriter{
+		oldModule: oldModule,
+		newModule: newModule,
+		newBrand:  []byte(brand),
+		newDB:     []byte(db),
+		dbRe:      regexp.MustCompile(dbPattern),
+		text:      make(map[string][]byte),
+	}
+	var patterns []string
+	add := func(from, to string) {
+		if _, exists := r.text[from]; from == "" || exists {
+			return
+		}
+		patterns = append(patterns, regexp.QuoteMeta(from))
+		r.text[from] = []byte(to)
+	}
+
+	// Match module paths and fixed namespaces before the shorter names.
+	add(oldModule, newModule)
+	add("cmd/zkit", "cmd/zkit")
+	add("zerx.v1", "zerx.v1")
+	add("zerx/v1", "zerx/v1")
+	for _, suffix := range storageKeySuffixes {
+		for _, prefix := range []string{"zerx", oldShort} {
+			for _, quote := range []string{`"`, "'"} {
+				add(quote+prefix+"."+suffix+quote, quote+newShort+"."+suffix+quote)
+			}
+		}
+	}
+	add(oldBrand, brand)
+	patterns = append(patterns, dbPattern)
+	add(oldShort, newShort)
+	r.textRe = regexp.MustCompile(strings.Join(patterns, "|"))
+	return r
 }
 
 func (r *rewriter) rewrite(rel string, data []byte) []byte {
@@ -273,28 +302,20 @@ func (r *rewriter) rewrite(rel string, data []byte) []byte {
 		// Never apply the short-name or module-path text replacement to .go —
 		// the module path is already handled structurally via imports.
 		data = fixGoImports(data, rel, r.oldModule, r.newModule)
-		data = bytes.ReplaceAll(data, []byte(r.oldBrand), []byte(r.newBrand))
-		data = r.dbRe.ReplaceAll(data, []byte(r.newDB))
+		data = bytes.ReplaceAll(data, []byte(oldBrand), r.newBrand)
+		data = r.dbRe.ReplaceAllLiteral(data, r.newDB)
 		return data
 	}
 	if isBinary(data) {
 		return data
 	}
-	// Non-.go text: longest-first token replacement.
-	data = bytes.ReplaceAll(data, []byte(r.oldModule), []byte(r.newModule))
-	// The scaffold CLI directory keeps its name when the application is renamed.
-	if bytes.Contains(data, []byte("cmd/zkit")) {
-		data = []byte(strings.NewReplacer("cmd/zkit", "cmd/zkit", r.oldShort, r.newShort).Replace(string(data)))
-	} else {
-		data = bytes.ReplaceAll(data, []byte(r.oldShort), []byte(r.newShort))
-	}
-	data = bytes.ReplaceAll(data, []byte(r.oldBrand), []byte(r.newBrand))
-	data = r.dbRe.ReplaceAll(data, []byte(r.newDB))
-	for _, key := range localStorageKeys {
-		suffix := strings.TrimPrefix(key, "zerx.")
-		data = bytes.ReplaceAll(data, []byte(key), []byte(r.newShort+"."+suffix))
-	}
-	return data
+	// Rewrite source tokens in one pass so replacements cannot rewrite each other.
+	return r.textRe.ReplaceAllFunc(data, func(token []byte) []byte {
+		if replacement, ok := r.text[string(token)]; ok {
+			return replacement
+		}
+		return r.newDB
+	})
 }
 
 // edit is a byte-range replacement.
