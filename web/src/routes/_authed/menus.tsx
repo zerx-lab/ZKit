@@ -6,7 +6,6 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   GripVerticalIcon,
-  InfoIcon,
   PlusIcon,
 } from "lucide-react";
 import { Fragment, useMemo, useRef, useState, type DragEvent } from "react";
@@ -14,6 +13,8 @@ import { toast } from "sonner";
 
 import { Can } from "@/components/can";
 import { Badge } from "@/components/ui/badge";
+import { Callout } from "@/components/callout";
+import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
 import { ListPanel, ListToolbar } from "@/components/list-panel";
@@ -282,17 +283,9 @@ function MenusPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <header className="shrink-0 space-y-1">
-        <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("menuPage.title")}</h1>
-        <p className="text-sm text-muted-foreground">{t("menuPage.subtitle")}</p>
-      </header>
+      <PageHeader title={t("menuPage.title")} description={t("menuPage.subtitle")} />
 
-      {hasInactivePluginMenus ? (
-        <div className="flex items-start gap-2.5 rounded-lg border border-primary/20 bg-primary/5 px-3.5 py-3 text-sm text-muted-foreground">
-          <InfoIcon className="mt-0.5 size-4 shrink-0 text-primary" />
-          <p>{t("menuPage.disabledPluginHint")}</p>
-        </div>
-      ) : null}
+      {hasInactivePluginMenus ? <Callout variant="info">{t("menuPage.disabledPluginHint")}</Callout> : null}
 
       <ListPanel>
         <ListToolbar>
@@ -357,7 +350,7 @@ function MenusPage() {
                   <Fragment key={key}>
                     <TableRow
                       className={cn(
-                        "cursor-pointer bg-card hover:bg-accent/55",
+                        "cursor-pointer",
                         groupLocked && "border-l-2 border-l-muted-foreground/35 bg-muted/65 text-muted-foreground",
                         dropClass(group.id),
                       )}
@@ -382,21 +375,21 @@ function MenusPage() {
                           )}
                           {t(group.title)}
                           {groupPlugin ? (
-                            <Badge variant="outline" className="ml-1 rounded font-normal">
+                            <Badge variant="outline" className="ml-1">
                               {t("menuPage.pluginOwned", { name: groupPlugin.name })}
                             </Badge>
                           ) : null}
                           {groupPlugin?.pendingRemoval ? (
-                            <Badge variant="outline" className="ml-1 rounded border-destructive/30 bg-destructive/5 font-normal text-destructive">
+                            <Badge variant="destructive" className="ml-1">
                               {t("pluginPage.pendingRemoval")}
                             </Badge>
                           ) : groupPlugin && !groupPlugin.enabled ? (
-                            <Badge variant="secondary" className="ml-1 rounded font-normal">
+                            <Badge variant="secondary" className="ml-1">
                               {t("menuPage.pluginDisabled")}
                             </Badge>
                           ) : null}
                           {childCount > 0 ? (
-                            <Badge variant="secondary" className="ml-1 font-normal">
+                            <Badge variant="secondary" className="ml-1">
                               {t("menuPage.children", { count: childCount })}
                             </Badge>
                           ) : null}
@@ -404,7 +397,7 @@ function MenusPage() {
                       </TableCell>
                       <TableCell className="font-mono text-xs text-muted-foreground">{group.path}</TableCell>
                       <TableCell className="font-mono text-xs text-muted-foreground">{group.icon}</TableCell>
-                      <TableCell className="text-muted-foreground">{group.sort}</TableCell>
+                      <TableCell className="tabular-nums text-muted-foreground">{group.sort}</TableCell>
                       <TableCell>{group.hidden ? t("common.yes") : t("common.no")}</TableCell>
                       <TableCell className="text-right">
                         <MenuActionCells menu={group} invalidate={invalidate} locked={groupLocked} />
@@ -440,9 +433,9 @@ function MenusPage() {
                                 ) : null}
                               </span>
                             </TableCell>
-                            <TableCell className="font-mono text-xs">{menu.path}</TableCell>
-                            <TableCell className="font-mono text-xs">{menu.icon}</TableCell>
-                            <TableCell>{menu.sort}</TableCell>
+                            <TableCell className="font-mono text-xs text-muted-foreground">{menu.path}</TableCell>
+                            <TableCell className="font-mono text-xs text-muted-foreground">{menu.icon}</TableCell>
+                            <TableCell className="tabular-nums">{menu.sort}</TableCell>
                             <TableCell>{menu.hidden ? t("common.yes") : t("common.no")}</TableCell>
                             <TableCell className="text-right">
                               <MenuActionCells menu={menu} invalidate={invalidate} locked={locked} />
@@ -458,7 +451,7 @@ function MenusPage() {
         </Table>
 
         <Pagination
-          className="border-t bg-card px-4 py-3"
+          className="border-t px-3 py-2"
           page={safePage}
           pageSize={pageSize}
           total={filtered.length}
@@ -658,9 +651,9 @@ function MenuButtonsDialog({ menu, onDone }: { menu: Menu; onDone: () => void })
         </DialogHeader>
         <div className="flex flex-col gap-3">
           {menu.buttons.map((b) => (
-            <div key={String(b.id)} className="flex items-center justify-between gap-2 rounded-sm border px-3 py-2">
+            <div key={String(b.id)} className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
               <div className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
-                <span className="font-mono text-sm">{b.code}</span>
+                <span className="font-mono text-xs">{b.code}</span>
                 <span className="text-sm text-muted-foreground">{b.name}</span>
               </div>
               <Button

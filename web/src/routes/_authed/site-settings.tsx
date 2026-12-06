@@ -6,6 +6,7 @@ import { UploadIcon } from "lucide-react";
 import { type ChangeEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -114,10 +115,11 @@ function SiteSettingsPage() {
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col gap-4">
-      <header className="space-y-1">
-        <h1 id="site-settings-title" className="text-2xl font-semibold tracking-tight">{t("sitePage.title")}</h1>
-        <p className="text-sm text-muted-foreground">{t("sitePage.subtitle")}</p>
-      </header>
+      <PageHeader
+        title={t("sitePage.title")}
+        description={t("sitePage.subtitle")}
+        titleProps={{ id: "site-settings-title" }}
+      />
 
       <Tabs defaultValue="identity" className="min-h-0 flex-1">
         <TabsList aria-labelledby="site-settings-title">
@@ -127,7 +129,7 @@ function SiteSettingsPage() {
         {!canUpdate && !permissionsLoading && data && (
           <p className="shrink-0 text-sm text-muted-foreground">{t("sitePage.readOnly")}</p>
         )}
-        <TabsContent value="identity" className="overflow-auto pb-1">
+        <TabsContent value="identity" className="overflow-auto">
           {data ? (
             <Card className="max-w-2xl py-4">
               <CardContent className="px-4">
@@ -210,7 +212,7 @@ function SiteSettingsPage() {
           )}
         </TabsContent>
 
-        <TabsContent value="registration" className="overflow-auto pb-1">
+        <TabsContent value="registration" className="overflow-auto">
           {data ? (
             <Card className="max-w-2xl py-4">
               <CardContent className="px-4">

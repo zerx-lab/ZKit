@@ -14,20 +14,20 @@ function Checkbox({
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer relative size-4 shrink-0 rounded-md border border-input bg-card transition-colors before:absolute before:-inset-1.5 aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground pointer-coarse:before:-inset-2",
+        "peer relative inline-grid size-4.5 shrink-0 cursor-pointer place-items-center rounded-sm border-2 border-faint-foreground bg-card transition-colors before:absolute before:-inset-2 pointer-coarse:before:-inset-4",
+        "enabled:data-[state=unchecked]:hover:border-action focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50",
+        "data-[state=checked]:border-action data-[state=checked]:bg-action data-[state=checked]:text-action-foreground",
+        "data-[state=indeterminate]:border-action data-[state=indeterminate]:bg-action data-[state=indeterminate]:text-action-foreground aria-invalid:border-destructive",
         className,
       )}
       {...props}
     >
       <CheckboxPrimitive.Indicator
         data-slot="checkbox-indicator"
-        className="flex items-center justify-center text-current transition-none"
+        aria-hidden="true"
+        className="flex items-center justify-center [&>svg]:size-3.5 [&>svg]:stroke-3"
       >
-        {props.checked === "indeterminate" ? (
-          <MinusIcon className="size-3.5" />
-        ) : (
-          <CheckIcon className="size-3.5" />
-        )}
+        {props.checked === "indeterminate" ? <MinusIcon /> : <CheckIcon />}
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   )

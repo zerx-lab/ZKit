@@ -10,6 +10,7 @@ import { Can } from "@/components/can";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ListPanel } from "@/components/list-panel";
+import { PageHeader } from "@/components/page-header";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -63,15 +64,15 @@ function RolesPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="space-y-1">
-          <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("rolePage.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("rolePage.subtitle")}</p>
-        </div>
-        <Can code="role:create">
-          <RoleDialog mode="create" onDone={invalidate} />
-        </Can>
-      </header>
+      <PageHeader
+        title={t("rolePage.title")}
+        description={t("rolePage.subtitle")}
+        actions={
+          <Can code="role:create">
+            <RoleDialog mode="create" onDone={invalidate} />
+          </Can>
+        }
+      />
 
       <ListPanel>
         <Table>

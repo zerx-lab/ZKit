@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
 import { Can } from "@/components/can";
+import { PageHeader } from "@/components/page-header";
 import { ListPanel, ListToolbar } from "@/components/list-panel";
 import {
   Dialog,
@@ -118,12 +119,15 @@ function LoginLogsPage() {
         cell: (info) => <span className="font-mono text-xs">{String(info.getValue())}</span>,
       }),
       columnHelper.accessor("email", { header: t("common.email") }),
-      columnHelper.accessor("ip", { header: t("logPage.ip") }),
+      columnHelper.accessor("ip", {
+        header: t("logPage.ip"),
+        cell: (info) => <span className="font-mono text-xs">{info.getValue()}</span>,
+      }),
       columnHelper.accessor("userAgent", {
         header: "User-Agent",
         cell: (info) => (
           <span
-            className="block max-w-[200px] truncate text-xs text-muted-foreground"
+            className="block max-w-[200px] truncate font-mono text-xs text-muted-foreground"
             title={info.getValue()}
           >
             {info.getValue()}
@@ -147,7 +151,11 @@ function LoginLogsPage() {
       }),
       columnHelper.accessor("createdAt", {
         header: t("common.created"),
-        cell: (info) => new Date(info.getValue()).toLocaleString(),
+        cell: (info) => (
+          <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+            {new Date(info.getValue()).toLocaleString()}
+          </span>
+        ),
       }),
     ]),
     [t],
@@ -176,10 +184,7 @@ function LoginLogsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <header className="shrink-0 space-y-1">
-        <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("logPage.loginTitle")}</h1>
-        <p className="text-sm text-muted-foreground">{t("logPage.subtitle")}</p>
-      </header>
+      <PageHeader title={t("logPage.loginTitle")} description={t("logPage.subtitle")} />
 
       <ListPanel>
         <ListToolbar>
@@ -277,7 +282,7 @@ function LoginLogsPage() {
         </Table>
 
         <Pagination
-          className="border-t bg-card px-4 py-3"
+          className="border-t px-3 py-2"
           page={page}
           pageSize={pageSize}
           total={total}

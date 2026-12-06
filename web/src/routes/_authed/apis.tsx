@@ -9,6 +9,8 @@ import { toast } from "sonner";
 import { Can } from "@/components/can";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
+import { PageHeader } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
 import { ListPanel, ListToolbar } from "@/components/list-panel";
 import {
   Dialog,
@@ -146,10 +148,7 @@ function ApisPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <header className="shrink-0 space-y-1">
-        <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("apiPage.title")}</h1>
-        <p className="text-sm text-muted-foreground">{t("apiPage.subtitle")}</p>
-      </header>
+      <PageHeader title={t("apiPage.title")} description={t("apiPage.subtitle")} />
 
       <ListPanel>
         <ListToolbar>
@@ -239,9 +238,9 @@ function ApisPage() {
                             <ChevronDownIcon className="size-3.5 text-muted-foreground" />
                           )}
                           <span className="text-sm font-medium">{groupName}</span>
-                          <span className="rounded-sm border border-border px-1.5 text-xs leading-4 tabular-nums text-muted-foreground">
+                          <Badge variant="secondary" className="tabular-nums">
                             {rows.length}
-                          </span>
+                          </Badge>
                         </button>
                       </TableCell>
                     </TableRow>
@@ -254,7 +253,7 @@ function ApisPage() {
                               {api.procedure}
                             </span>
                           </TableCell>
-                          <TableCell className="text-xs">{api.method}</TableCell>
+                          <TableCell className="font-mono text-xs">{api.method}</TableCell>
                           <TableCell className="text-xs text-muted-foreground">{api.group || "\u2014"}</TableCell>
                           <TableCell className="max-w-xs truncate text-muted-foreground">
                             {api.description}
@@ -279,7 +278,7 @@ function ApisPage() {
         </Table>
 
         <Pagination
-          className="border-t bg-card px-4 py-3"
+          className="border-t px-3 py-2"
           page={safePage}
           pageSize={pageSize}
           total={filtered.length}

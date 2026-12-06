@@ -10,6 +10,7 @@ import { Can } from "@/components/can";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ListPanel, ListToolbar } from "@/components/list-panel";
+import { PageHeader } from "@/components/page-header";
 import {
   Dialog,
   DialogContent,
@@ -66,17 +67,12 @@ function DictsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="space-y-1">
-          <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("dictPage.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("dictPage.subtitle")}</p>
-        </div>
-      </header>
+      <PageHeader title={t("dictPage.title")} description={t("dictPage.subtitle")} />
 
       <div className="grid min-h-0 flex-none grid-cols-1 items-start gap-4 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
         <ListPanel className="max-h-[60dvh] lg:max-h-full">
           <ListToolbar className="justify-between">
-            <h2 className="text-sm font-medium">{t("dictPage.types")}</h2>
+            <h2 className="text-sm font-semibold">{t("dictPage.types")}</h2>
             <Can code="dict:create">
               <DictDialog mode="create" onDone={invalidateDicts} />
             </Can>
@@ -142,7 +138,7 @@ function DictsPage() {
 
         <ListPanel className="max-h-[60dvh] lg:max-h-full">
           <ListToolbar className="justify-between">
-            <h2 className="text-sm font-medium">{t("dictPage.items")}</h2>
+            <h2 className="text-sm font-semibold">{t("dictPage.items")}</h2>
             {selected && (
               <Can code="dict:update">
                 <DictItemDialog mode="create" dictId={selected.id} />
@@ -194,7 +190,7 @@ function DictItemsTable({ dictId }: { dictId: bigint }) {
             <TableRow key={String(it.id)}>
               <TableCell>{it.label}</TableCell>
               <TableCell className="font-mono text-xs">{it.value}</TableCell>
-              <TableCell>{it.sort}</TableCell>
+              <TableCell className="tabular-nums">{it.sort}</TableCell>
               <TableCell>
                 <Badge variant={it.status ? "success" : "secondary"}>{it.status ? t("common.enabled") : t("common.disabled")}</Badge>
               </TableCell>

@@ -5,6 +5,7 @@ import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { ListPanel, ListToolbar } from "@/components/list-panel";
+import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -142,12 +143,11 @@ function SessionsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <header className="shrink-0 space-y-1">
-        <h1 ref={title} tabIndex={-1} className="text-lg leading-tight font-semibold tracking-tight">
-          {t("sessionPage.title")}
-        </h1>
-        <p className="text-sm text-muted-foreground">{t("sessionPage.subtitle")}</p>
-      </header>
+      <PageHeader
+        title={t("sessionPage.title")}
+        description={t("sessionPage.subtitle")}
+        titleProps={{ ref: title, tabIndex: -1 }}
+      />
 
       <ListPanel>
         <ListToolbar className="items-start justify-between">
@@ -220,8 +220,8 @@ function SessionsPage() {
                       )}
                     </div>
                   </TableCell>
-                  <TableCell className="text-muted-foreground">{session.ip || "—"}</TableCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell className="font-mono text-xs text-muted-foreground">{session.ip || "—"}</TableCell>
+                  <TableCell className="text-muted-foreground tabular-nums">
                     {session.lastSeenAt ? (
                       <time dateTime={session.lastSeenAt}>{shortTime.format(new Date(session.lastSeenAt))}</time>
                     ) : "—"}
@@ -276,11 +276,11 @@ function SessionsPage() {
                 </DialogHeader>
                 <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[max-content_minmax(0,1fr)]">
                   <dt className="text-muted-foreground">{t("sessionPage.sessionId")}</dt>
-                  <dd className="mb-2 font-mono wrap-anywhere sm:mb-0">{selection.session.id}</dd>
+                  <dd className="mb-2 font-mono text-xs wrap-anywhere sm:mb-0">{selection.session.id}</dd>
                   <dt className="text-muted-foreground">{t("sessionPage.userIdLabel")}</dt>
                   <dd className="mb-2 sm:mb-0">{String(selection.session.userId)}</dd>
                   <dt className="text-muted-foreground">{t("sessionPage.ip")}</dt>
-                  <dd className="mb-2 wrap-anywhere sm:mb-0">{selection.session.ip || "—"}</dd>
+                  <dd className="mb-2 font-mono text-xs wrap-anywhere sm:mb-0">{selection.session.ip || "—"}</dd>
                   <dt className="text-muted-foreground">{t("common.created")}</dt>
                   <dd className="mb-2 wrap-anywhere sm:mb-0">
                     {selection.session.createdAt ? <time dateTime={selection.session.createdAt}>{selection.session.createdAt}</time> : "—"}
@@ -290,7 +290,7 @@ function SessionsPage() {
                     {selection.session.lastSeenAt ? <time dateTime={selection.session.lastSeenAt}>{selection.session.lastSeenAt}</time> : "—"}
                   </dd>
                   <dt className="text-muted-foreground">{t("sessionPage.userAgent")}</dt>
-                  <dd className="font-mono wrap-anywhere whitespace-pre-wrap">{selection.session.userAgent || "—"}</dd>
+                  <dd className="font-mono text-xs wrap-anywhere whitespace-pre-wrap">{selection.session.userAgent || "—"}</dd>
                 </dl>
                 <DialogFooter>
                   <DialogClose asChild><Button variant="outline">{t("sessionPage.close")}</Button></DialogClose>

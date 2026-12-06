@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
 import { Can } from "@/components/can";
 import { ListPanel, ListToolbar } from "@/components/list-panel";
+import { PageHeader } from "@/components/page-header";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -167,7 +168,7 @@ function UsersPage() {
     () => columnHelper.columns([
       columnHelper.accessor("id", {
         header: t("common.id"),
-        cell: (info) => String(info.getValue()),
+        cell: (info) => <span className="font-mono text-xs">{String(info.getValue())}</span>,
       }),
       columnHelper.accessor("email", { header: t("common.email") }),
       columnHelper.accessor("name", { header: t("common.name") }),
@@ -191,7 +192,9 @@ function UsersPage() {
       }),
       columnHelper.accessor("createdAt", {
         header: t("common.created"),
-        cell: (info) => new Date(info.getValue()).toLocaleString(),
+        cell: (info) => (
+          <span className="text-xs tabular-nums text-muted-foreground">{new Date(info.getValue()).toLocaleString()}</span>
+        ),
       }),
       columnHelper.display({
         id: "actions",
@@ -222,12 +225,7 @@ function UsersPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="space-y-1">
-          <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("users.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("users.subtitle")}</p>
-        </div>
-      </header>
+      <PageHeader title={t("users.title")} description={t("users.subtitle")} />
 
       <ListPanel>
         <ListToolbar>
@@ -300,7 +298,7 @@ function UsersPage() {
         </Table>
 
         <Pagination
-          className="border-t bg-card px-4 py-3"
+          className="border-t px-3 py-2"
           page={page}
           pageSize={pageSize}
           total={total}

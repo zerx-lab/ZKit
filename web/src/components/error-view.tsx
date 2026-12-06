@@ -39,7 +39,7 @@ export function ErrorView({ error, reset }: ErrorComponentProps) {
     <div className="flex min-h-[60svh] min-w-0 flex-1 flex-col items-center justify-center gap-4 px-4 py-6 text-center sm:px-6">
       <p className="max-w-full text-4xl font-semibold tracking-tight text-muted-foreground wrap-anywhere sm:text-6xl">{status}</p>
       <div className="min-w-0 space-y-1 wrap-anywhere">
-        <h1 className="text-lg font-medium text-foreground">{t("errorPage.title")}</h1>
+        <h1 className="text-base font-semibold text-foreground">{t("errorPage.title")}</h1>
         <p className="max-w-md text-sm text-muted-foreground">{message}</p>
       </div>
       <div className="flex flex-wrap justify-center gap-2">

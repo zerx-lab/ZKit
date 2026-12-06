@@ -6,6 +6,8 @@ import { ChevronDownIcon, ChevronRightIcon, Trash2Icon, UploadIcon } from "lucid
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { Callout } from "@/components/callout";
+import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ListPanel } from "@/components/list-panel";
@@ -140,24 +142,26 @@ function PluginsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("pluginPage.title")}</h1>
-        {canInstall && (
-          <>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".zip"
-              className="hidden"
-              onChange={onFile}
-            />
-            <Button onClick={() => fileRef.current?.click()} disabled={install.isPending}>
-              <UploadIcon className="size-4" />
-              {t("pluginPage.upload")}
-            </Button>
-          </>
-        )}
-      </header>
+      <PageHeader
+        title={t("pluginPage.title")}
+        actions={
+          canInstall && (
+            <>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".zip"
+                className="hidden"
+                onChange={onFile}
+              />
+              <Button onClick={() => fileRef.current?.click()} disabled={install.isPending}>
+                <UploadIcon className="size-4" />
+                {t("pluginPage.upload")}
+              </Button>
+            </>
+          )
+        }
+      />
 
       <ListPanel>
         <Table>
@@ -216,9 +220,7 @@ function PluginsPage() {
             </DialogTitle>
             <DialogDescription>{t("pluginPage.uninstallDesc")}</DialogDescription>
           </DialogHeader>
-          <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-            {t("pluginPage.uninstallPurgeWarn")}
-          </div>
+          <Callout variant="danger">{t("pluginPage.uninstallPurgeWarn")}</Callout>
           <DialogFooter>
             <Button variant="outline" onClick={() => setUninstallTarget(null)}>
               {t("common.cancel")}
@@ -268,7 +270,7 @@ function PluginRow({
             <ChevronRightIcon className="size-4" />
           )}
         </TableCell>
-        <TableCell className="font-medium">{p.name}</TableCell>
+        <TableCell className="font-mono text-xs font-medium">{p.name}</TableCell>
         <TableCell>
           <div className="flex flex-wrap gap-1">
             {p.services.map((s) => (
@@ -278,14 +280,14 @@ function PluginRow({
             ))}
           </div>
         </TableCell>
-        <TableCell className="text-center text-sm text-muted-foreground">
+        <TableCell className="text-center text-sm text-muted-foreground tabular-nums">
           {p.tables.length}
         </TableCell>
-        <TableCell className="text-center text-sm text-muted-foreground">{p.menuCount}</TableCell>
-        <TableCell className="text-center text-sm text-muted-foreground">
+        <TableCell className="text-center text-sm text-muted-foreground tabular-nums">{p.menuCount}</TableCell>
+        <TableCell className="text-center text-sm text-muted-foreground tabular-nums">
           {p.jobHandlers.length}
         </TableCell>
-        <TableCell className="text-center text-sm text-muted-foreground">
+        <TableCell className="text-center text-sm text-muted-foreground tabular-nums">
           {p.publicPages.length}
         </TableCell>
         <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
@@ -351,7 +353,7 @@ function DetailList({ label, items }: { label: string; items: string[] }) {
       ) : (
         <ul className="flex flex-col gap-0.5">
           {items.map((it) => (
-            <li key={it} className="font-mono text-sm text-muted-foreground wrap-anywhere">
+            <li key={it} className="font-mono text-xs text-muted-foreground wrap-anywhere">
               {it}
             </li>
           ))}

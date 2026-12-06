@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
 import { Can } from "@/components/can";
+import { PageHeader } from "@/components/page-header";
 import { ListPanel, ListToolbar } from "@/components/list-panel";
 import {
   Dialog,
@@ -130,10 +131,7 @@ function OperationLogsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <header className="shrink-0 space-y-1">
-        <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("logPage.operationTitle")}</h1>
-        <p className="text-sm text-muted-foreground">{t("logPage.subtitle")}</p>
-      </header>
+      <PageHeader title={t("logPage.operationTitle")} description={t("logPage.subtitle")} />
 
       <ListPanel>
         <ListToolbar>
@@ -237,7 +235,7 @@ function OperationLogsPage() {
         </Table>
 
         <Pagination
-          className="border-t bg-card px-4 py-3"
+          className="border-t px-3 py-2"
           page={page}
           pageSize={pageSize}
           total={total}
@@ -277,14 +275,14 @@ function OperationLogRow({
       <TableRow className={expanded ? "border-b-0" : undefined}>
         <TableCell className="font-mono text-xs">{String(log.id)}</TableCell>
         <TableCell className="max-w-xs truncate font-mono text-xs">{log.procedure}</TableCell>
-        <TableCell>{log.method}</TableCell>
-        <TableCell>{log.ip}</TableCell>
-        <TableCell>{Number(log.latencyMs)}</TableCell>
+        <TableCell className="font-mono text-xs">{log.method}</TableCell>
+        <TableCell className="font-mono text-xs">{log.ip}</TableCell>
+        <TableCell className="tabular-nums">{Number(log.latencyMs)}</TableCell>
         <TableCell>
           <Badge variant={log.status === "ok" ? "success" : "destructive"}>{log.status}</Badge>
         </TableCell>
-        <TableCell>{String(log.userId)}</TableCell>
-        <TableCell>
+        <TableCell className="font-mono text-xs">{String(log.userId)}</TableCell>
+        <TableCell className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
           {log.createdAt ? new Date(log.createdAt).toLocaleString() : "—"}
         </TableCell>
         <TableCell>

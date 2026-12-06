@@ -62,8 +62,8 @@ function PluginPage() {
   if (!Lazy) {
     return (
       <div className="flex min-h-64 min-w-0 flex-col items-center justify-center gap-2 p-4 text-center wrap-anywhere">
-        <p className="text-lg font-semibold">{t("common.notFound")}</p>
-        <p className="max-w-full font-mono text-sm text-muted-foreground">{path}</p>
+        <p className="text-base font-semibold">{t("common.notFound")}</p>
+        <p className="max-w-full font-mono text-xs text-muted-foreground">{path}</p>
       </div>
     );
   }

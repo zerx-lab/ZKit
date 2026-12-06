@@ -105,12 +105,12 @@ function AuthedShell() {
     <>
         <div className={cn("flex h-12 shrink-0 items-center gap-2.5 border-b border-sidebar-border", railCollapsed ? "justify-center" : "px-4")}>
           {site.logo ? (
-            <img src={site.logo} alt="" className="size-7 shrink-0 rounded object-contain" />
+            <img src={site.logo} alt="" className="size-6 shrink-0 rounded-sm object-contain" />
           ) : (
-            <BrandLogo className="size-7" />
+            <BrandLogo className="size-6" />
           )}
           {!railCollapsed && (
-            <span className="truncate font-semibold text-foreground">
+            <span className="truncate text-sm font-semibold tracking-tight text-foreground">
               {site.name || t("app.name")}
             </span>
           )}
@@ -120,7 +120,7 @@ function AuthedShell() {
             </Button>
           )}
         </div>
-        <nav aria-label={t("nav.workspace")} className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2" onClick={(event) => {
+        <nav aria-label={t("nav.workspace")} className="flex flex-1 flex-col gap-px overflow-y-auto p-2" onClick={(event) => {
           if (event.target instanceof Element && event.target.closest("a[href]")) drawer.current?.close();
         }}>
           {isPending ? (
@@ -172,7 +172,7 @@ function AuthedShell() {
           onToggle={() => isMobile ? drawer.current?.showModal() : setCollapsed((value) => !value)}
           menus={menus}
         />
-        <main id="workspace-content" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto p-3 outline-none md:p-4">
+        <main id="workspace-content" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto bg-background p-3 outline-none md:p-4">
           <Outlet />
         </main>
       </div>
@@ -226,7 +226,7 @@ function SidebarNode({
     const panelId = `sidebar-group-${groupId}`;
 
     return (
-      <div className="flex flex-col gap-1">
+      <div className="mt-3 flex flex-col gap-px first:mt-0">
         <button
           type="button"
           onClick={() => onToggleGroup(groupId)}
@@ -234,14 +234,14 @@ function SidebarNode({
           aria-controls={panelId}
           aria-label={`${t(isOpen ? "common.collapse" : "common.expand")} ${t(menu.title)}`}
           className={cn(
-            "flex min-h-8 w-full items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-xs font-semibold tracking-wide uppercase transition-colors hover:bg-sidebar-accent focus-visible:-outline-offset-1 pointer-coarse:min-h-11",
-            isActiveGroup ? "text-foreground" : "text-sidebar-foreground",
+            "group/eyebrow flex min-h-7 w-full items-center justify-between gap-2 rounded-sm px-2.5 py-1 transition-colors duration-150 hover:text-foreground focus-visible:-outline-offset-1 pointer-coarse:min-h-11",
+            isActiveGroup ? "text-foreground" : "text-muted-foreground",
           )}
         >
-          <span className="truncate">{t(menu.title)}</span>
+          <span data-slot="eyebrow" className="truncate text-xs font-semibold">{t(menu.title)}</span>
           <ChevronDownIcon
             className={cn(
-              "size-3.5 shrink-0 transition-transform duration-200",
+              "size-3.5 shrink-0 opacity-70 transition-transform duration-200 group-hover/eyebrow:opacity-100",
               !isOpen && "-rotate-90",
             )}
           />
@@ -254,7 +254,7 @@ function SidebarNode({
             isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
           )}
         >
-          <div className="flex min-h-0 flex-col gap-1 overflow-hidden">{children}</div>
+          <div className="flex min-h-0 flex-col gap-px overflow-hidden">{children}</div>
         </div>
       </div>
     );
@@ -272,12 +272,12 @@ function SidebarNode({
       {...linkProps}
       aria-label={collapsed ? t(menu.title) : undefined}
       className={cn(
-        "flex min-h-8 items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-sm text-sidebar-foreground transition-colors pointer-coarse:min-h-11",
+        "relative flex min-h-8 items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-sm text-sidebar-foreground transition-colors duration-100 pointer-coarse:min-h-11",
         "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:-outline-offset-1",
-        "data-[status=active]:bg-sidebar-accent data-[status=active]:text-sidebar-primary",
-        collapsed
-          ? "justify-center px-0"
-          : "border-l-2 border-transparent data-[status=active]:border-sidebar-primary",
+        "data-[status=active]:bg-primary/10 data-[status=active]:font-medium data-[status=active]:text-primary data-[status=active]:hover:bg-primary/14 data-[status=active]:hover:text-primary dark:data-[status=active]:bg-primary/16",
+        "data-[status=active]:before:absolute data-[status=active]:before:top-1/2 data-[status=active]:before:-left-2 data-[status=active]:before:h-4 data-[status=active]:before:-translate-y-1/2 data-[status=active]:before:rounded-r-full data-[status=active]:before:border-l-[3px] data-[status=active]:before:border-primary",
+        "[&[data-status=active]>svg]:text-primary",
+        collapsed && "justify-center px-0",
       )}
     >
       <Icon className="size-4 shrink-0" />
@@ -363,10 +363,11 @@ function Header({
   };
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-card px-3 md:gap-3 md:px-4">
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-sidebar px-3 md:gap-3 md:px-4">
       <Button
         variant="ghost"
         size="icon"
+        className="text-muted-foreground"
         onClick={onToggle}
         aria-controls="workspace-navigation"
         aria-haspopup={mobile ? "dialog" : undefined}
@@ -375,30 +376,31 @@ function Header({
       >
         <PanelLeftIcon className="size-4" />
       </Button>
-      <div className="flex min-w-0 items-center gap-2 text-sm">
+      <div className="flex min-w-0 items-center gap-1.5 text-sm">
         <span className="hidden text-muted-foreground sm:inline">{t("nav.workspace")}</span>
-        <ChevronRightIcon className="hidden size-3.5 shrink-0 text-muted-foreground sm:block" />
+        <ChevronRightIcon aria-hidden="true" className="hidden size-3.5 shrink-0 text-faint-foreground sm:block" />
         <span className="truncate font-medium">{title}</span>
       </div>
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      <div className="ml-auto flex shrink-0 items-center gap-0.5 text-muted-foreground">
         <ThemeToggle />
         <LanguageSwitcher />
+        <span aria-hidden="true" className="mx-1.5 hidden h-4 border-l sm:block" />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="gap-2 px-2">
+            <Button variant="ghost" className="gap-2 px-1.5 text-foreground">
               {user?.avatar ? (
                 <img
                   src={user.avatar}
                   alt={user.name || user.email}
-                  className="size-7 rounded-full object-cover"
+                  className="size-6 rounded-full object-cover"
                 />
               ) : (
-                <span className="flex size-7 items-center justify-center rounded-full border bg-muted text-xs font-semibold text-foreground">
+                <span className="flex size-6 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
                   {initial}
                 </span>
               )}
               {user ? (
-                <span className="hidden max-w-32 truncate text-sm md:inline">
+                <span className="hidden max-w-40 truncate text-sm font-normal md:inline">
                   {user.name || user.email}
                 </span>
               ) : null}

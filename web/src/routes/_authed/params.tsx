@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Can } from "@/components/can";
 import { Button } from "@/components/ui/button";
 import { ListPanel } from "@/components/list-panel";
+import { PageHeader } from "@/components/page-header";
 import {
   Dialog,
   DialogContent,
@@ -59,15 +60,15 @@ function ParamsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="space-y-1">
-          <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("paramPage.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("paramPage.subtitle")}</p>
-        </div>
-        <Can code="param:create">
-          <ParamDialog mode="create" />
-        </Can>
-      </header>
+      <PageHeader
+        title={t("paramPage.title")}
+        description={t("paramPage.subtitle")}
+        actions={
+          <Can code="param:create">
+            <ParamDialog mode="create" />
+          </Can>
+        }
+      />
 
       <ListPanel>
         <Table>
@@ -96,7 +97,7 @@ function ParamsPage() {
                 <TableRow key={String(p.id)}>
                   <TableCell className="font-mono text-xs">{p.key}</TableCell>
                   <TableCell>{p.name}</TableCell>
-                  <TableCell className="max-w-xs truncate">{p.value}</TableCell>
+                  <TableCell className="max-w-xs truncate font-mono text-xs">{p.value}</TableCell>
                   <TableCell className="max-w-xs truncate text-muted-foreground">{p.description}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">

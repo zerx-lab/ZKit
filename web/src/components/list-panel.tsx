@@ -18,7 +18,7 @@ export function ListToolbar({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       data-slot="list-toolbar"
-      className={cn("flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 empty:hidden", className)}
+      className={cn("flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 empty:hidden", className)}
       {...props}
     />
   );

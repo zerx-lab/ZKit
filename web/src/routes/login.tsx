@@ -103,16 +103,16 @@ function LoginPage() {
         <LanguageSwitcher />
       </div>
 
-      <Card className="my-auto w-full max-w-sm">
-        <CardHeader>
+      <Card className="my-auto w-full max-w-sm py-6">
+        <CardHeader className="px-6">
           <div className="mb-1 flex items-center gap-2.5">
-            <BrandLogo />
-            <span className="min-w-0 text-lg font-semibold wrap-anywhere">{t("app.name")}</span>
+            <BrandLogo className="size-7" />
+            <span className="min-w-0 text-base font-semibold wrap-anywhere">{t("app.name")}</span>
           </div>
-          <CardTitle className="text-xl">{t("login.title")}</CardTitle>
+          <CardTitle className="text-lg">{t("login.title")}</CardTitle>
           <CardDescription>{t("login.subtitle")}</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-6">
           {totpRequired ? (
             /* TOTP step */
             <form className="flex flex-col gap-4" onSubmit={handleTotpSubmit}>
@@ -184,15 +184,7 @@ function LoginPage() {
                   const error = firstErrorMessage(field.state.meta.errors);
                   return (
                     <div className="flex flex-col gap-2">
-                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                        <Label htmlFor={field.name}>{t("common.password")}</Label>
-                        <Link
-                          to="/forgot-password"
-                          className="text-sm text-primary underline-offset-4 hover:underline"
-                        >
-                          {t("login.forgotPassword")}
-                        </Link>
-                      </div>
+                      <Label htmlFor={field.name}>{t("common.password")}</Label>
                       <Input
                         id={field.name}
                         type="password"
@@ -246,6 +238,9 @@ function LoginPage() {
               <Button type="submit" className="mt-1 w-full" disabled={loginMutation.isPending}>
                 {loginMutation.isPending ? t("login.submitting") : t("common.signIn")}
               </Button>
+              <Link to="/forgot-password" className="self-center text-sm text-primary underline-offset-4 hover:underline">
+                {t("login.forgotPassword")}
+              </Link>
             </form>
           )}
 

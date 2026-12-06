@@ -3,35 +3,46 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Canvas, panel, and recessed surfaces use neutral steps in both schemes. */
+/*
+ * Layer model (after SigNoz): l1 floor → l2 raised panel → l3 well, each step
+ * outlined by a 1px hairline. One chrome accent (the user-selected primary);
+ * every other hue means state. Resting surfaces never cast shadows.
+ */
 :root {
   color-scheme: light dark;
   accent-color: var(--primary-text);
   --radius: 4px;
 
-  --background: #f4f5f7;
-  --foreground: #20242b;
+  /* l1 floor / l2 panel / l3 well */
+  --background: #f6f7f9;
+  --foreground: #1a1b20;
   --card: #ffffff;
   --card-foreground: var(--foreground);
   --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --secondary: #eff0f2;
-  --secondary-foreground: #333a44;
-  --muted: #f1f2f4;
-  --muted-foreground: #565e69;
-  --table-header: #f1f3f6;
-  --accent: #e9ebef;
+  --secondary: #eff0f3;
+  --secondary-foreground: #33353d;
+  --muted: #f3f4f6;
+  --muted-foreground: #565964;
+  --faint-foreground: #777a85;
+  /* Header sits on the panel surface; typography and a hairline separate it, not a fill. */
+  --table-header: var(--card);
+  --row-hover: #f8f9fb;
+  --accent: #eceef1;
   --accent-foreground: var(--foreground);
-  --destructive: #aa2538;
-  --success: #17613e;
-  --success-surface: #e8f4ed;
-  --danger-surface: #fbeef0;
-  --destructive-fill: #ac2c3d;
+  --destructive: #c22f36;
+  --success: #17794a;
+  --warning: #9a5b00;
+  --success-surface: #e9f6ef;
+  --warning-surface: #fdf4e3;
+  --danger-surface: #fcedee;
+  --destructive-fill: #d9363e;
   --destructive-foreground: #ffffff;
-  --border: #dfe2e7;
-  --input: #b8bfc9;
-  --input-hover: #838e9e;
-  --scrollbar: #7b8490;
+  --border: #e2e4e9;
+  --border-subtle: #eef0f2;
+  --input: #d3d6dc;
+  --input-hover: #a9aeb8;
+  --scrollbar: #b9bdc5;
 
   /* The startup script supplies the exact fill and two surface-safe text colors. */
   --primary: #1677ff;
@@ -46,37 +57,42 @@
   --chart-4: #a86b1d;
   --chart-5: #875ca6;
 
-  --sidebar: #f8f9fa;
-  --sidebar-foreground: #454d58;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #2c2e35;
   --sidebar-primary: var(--primary-text);
   --sidebar-primary-foreground: var(--selection-foreground);
-  --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: var(--primary-text);
+  --sidebar-accent: #f2f3f5;
+  --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 }
 
 .dark {
-  --background: #111316;
-  --foreground: #e8ebef;
-  --card: #191c21;
-  --popover: #1d2025;
-  --secondary: #22262c;
-  --secondary-foreground: #d8dde4;
-  --muted: #15181c;
-  --muted-foreground: #a0a8b3;
-  --table-header: #1e2227;
-  --accent: #272c33;
-  --destructive: #ff9ca6;
-  --success: #86dfa9;
-  --success-surface: #20372b;
-  --danger-surface: #3d252c;
+  --background: #0a0c10;
+  --foreground: #eceef2;
+  --card: #111317;
+  --popover: #15171c;
+  --secondary: #1f2229;
+  --secondary-foreground: #d3d7df;
+  --muted: #14161b;
+  --muted-foreground: #adb4c2;
+  --faint-foreground: #7c8394;
+  --table-header: var(--card);
+  --row-hover: #171a1f;
+  --accent: #23262e;
+  --destructive: #ff8f95;
+  --success: #4fd897;
+  --warning: #ffcc56;
+  --success-surface: #12291e;
+  --warning-surface: #2c2412;
+  --danger-surface: #34181c;
   --destructive-fill: #ea8995;
   --destructive-foreground: #281119;
-  --border: #2d323a;
-  --input: #535d6b;
-  --input-hover: #8490a0;
-  --scrollbar: #6f7a88;
+  --border: #23262e;
+  --border-subtle: #1a1d23;
+  --input: #343945;
+  --input-hover: #4d5361;
+  --scrollbar: #4a505c;
 
   --primary-text: var(--primary-text-dark, #80adff);
   --selection-foreground: #000000;
@@ -86,14 +102,9 @@
   --chart-4: #d9a35f;
   --chart-5: #b69acf;
 
-  --sidebar: #15181c;
-  --sidebar-foreground: #b3bac4;
-}
-
-@supports (color: color-mix(in oklab, red, white)) {
-  :root {
-    --sidebar-accent: color-mix(in oklab, var(--sidebar), var(--primary) 7%);
-  }
+  --sidebar: #111317;
+  --sidebar-foreground: #d5d9e1;
+  --sidebar-accent: #1c1f26;
 }
 
 @supports (color: contrast-color(white)) {
@@ -103,7 +114,10 @@
 }
 
 @theme inline {
-  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-sans: "Inter Variable", Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
   --text-base: 0.875rem;
@@ -111,11 +125,12 @@
   --text-xl: 1.125rem;
   --text-2xl: 1.375rem;
   --text-3xl: 1.625rem;
+  /* Two-four rule: controls 3px, containers 4px, floating layers 6px. */
   --radius-xs: 2px;
-  --radius-sm: 2px;
+  --radius-sm: 3px;
   --radius-md: var(--radius);
-  --radius-lg: var(--radius);
-  --radius-xl: var(--radius);
+  --radius-lg: 6px;
+  --radius-xl: 6px;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -130,7 +145,9 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-faint-foreground: var(--faint-foreground);
   --color-table-header: var(--table-header);
+  --color-row-hover: var(--row-hover);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
@@ -140,9 +157,13 @@
   --color-action-foreground: var(--selection-foreground);
   --color-success: var(--success);
   --color-success-surface: var(--success-surface);
+  --color-warning: var(--warning);
+  --color-warning-surface: var(--warning-surface);
   --color-danger-surface: var(--danger-surface);
   --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
   --color-input: var(--input);
+  --color-input-hover: var(--input-hover);
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -160,15 +181,21 @@
 }
 
 @layer components {
-  [data-slot="table-head"]:not(:last-child)::after {
-    content: "";
-    position: absolute;
-    inset-inline-end: 0;
-    top: 50%;
-    height: 0.875rem;
-    transform: translateY(-50%);
-    border-inline-end: 1px solid color-mix(in srgb, var(--foreground) 16%, var(--table-header));
-    pointer-events: none;
+  /* Quiet eyebrow: Latin labels read as tracked caps; CJK has no case, so keep it plain. */
+  :lang(en) :is([data-slot="table-head"], [data-slot="eyebrow"]) {
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  /* Row actions read as quiet secondary text until hovered; danger keeps its hue. */
+  [data-slot="table-cell"] [data-slot="button"]:is([data-variant="ghost"], [data-variant="danger-ghost"]) {
+    height: 1.75rem;
+    padding-inline: 0.5rem;
+  }
+  [data-slot="table-cell"] [data-slot="button"][data-variant="ghost"]:not(:hover, [aria-expanded="true"]) {
+    color: var(--muted-foreground);
   }
 
   /* When a wrapped toolbar takes most of the screen, scroll the page as well. */
@@ -185,28 +212,31 @@
     @apply border-border;
   }
   body {
-    @apply bg-background font-sans text-base text-foreground;
+    @apply bg-background font-sans text-base text-foreground antialiased;
+    font-feature-settings: "cv11", "ss01";
   }
   :root {
     scrollbar-color: var(--scrollbar) transparent;
+    scrollbar-width: thin;
   }
   :focus-visible:where(:not([tabindex="-1"])) {
     outline: 1px solid var(--ring);
-    outline-offset: 2px;
+    outline-offset: 1px;
   }
 }
 
 /* Use the field perimeter for focus so adjacent labels and controls stay still. */
 @utility console-field {
   border: 1px solid var(--input);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   background-color: var(--card);
   color: var(--foreground);
   font-size: var(--text-sm);
   line-height: 1.25rem;
-  transition: border-color 150ms ease;
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.04);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 
-  &::placeholder { color: var(--muted-foreground); }
+  &::placeholder { color: var(--faint-foreground); }
   &:enabled:hover:where(:not(:focus, [aria-invalid="true"])) { border-color: var(--input-hover); }
   &:focus { border-color: var(--ring); }
   &:focus-visible {
@@ -217,7 +247,7 @@
     border-color: var(--destructive);
     outline-color: var(--destructive);
   }
-  &:disabled { cursor: not-allowed; opacity: 0.65; }
+  &:disabled { cursor: not-allowed; opacity: 0.6; }
   @media (forced-colors: active) {
     &:focus-visible { outline-color: Highlight; }
   }

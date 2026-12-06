@@ -12,21 +12,30 @@ function Tabs({
   return (
     <TabsPrimitive.Root
       data-slot="tabs"
-      className={cn("flex min-w-0 flex-col gap-3", className)}
+      className={cn("flex min-w-0 flex-col gap-4", className)}
       {...props}
     />
   )
 }
 
+/**
+ * `line`: primary page/section tabs, underline indicator on a hairline.
+ * `segment`: compact toggle group (view switches, filters) inside toolbars.
+ */
 function TabsList({
   className,
+  variant = "line",
   ...props
-}: React.ComponentProps<typeof TabsPrimitive.List>) {
+}: React.ComponentProps<typeof TabsPrimitive.List> & { variant?: "line" | "segment" }) {
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
+      data-variant={variant}
       className={cn(
-        "flex w-full min-w-0 shrink-0 items-stretch gap-px overflow-x-auto border-b border-border bg-card text-muted-foreground",
+        "group/tabs-list flex min-w-0 shrink-0 items-stretch text-muted-foreground",
+        variant === "line"
+          ? "w-full gap-5 overflow-x-auto border-b border-border [scrollbar-width:none]"
+          : "h-8 w-fit gap-0.5 rounded-sm border border-border bg-muted p-0.5",
         className,
       )}
       {...props}
@@ -42,7 +51,12 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "relative inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-t-sm px-3 py-1.5 text-sm font-medium whitespace-nowrap hover:bg-muted hover:text-foreground aria-selected:text-foreground pointer-coarse:min-h-10 focus-visible:outline-1 focus-visible:-outline-offset-4 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-selected:after:absolute aria-selected:after:inset-x-0 aria-selected:after:bottom-0 aria-selected:after:border-b-2 aria-selected:after:border-primary [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative inline-flex flex-none items-center justify-center gap-1.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 hover:text-foreground group-data-[variant=line]/tabs-list:aria-selected:text-primary group-data-[variant=segment]/tabs-list:aria-selected:text-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        // line: hover pill behind the label, 2px underline that takes no space.
+        "group-data-[variant=line]/tabs-list:h-9 group-data-[variant=line]/tabs-list:px-0.5 group-data-[variant=line]/tabs-list:before:absolute group-data-[variant=line]/tabs-list:before:inset-x-[-0.375rem] group-data-[variant=line]/tabs-list:before:inset-y-1 group-data-[variant=line]/tabs-list:before:-z-10 group-data-[variant=line]/tabs-list:before:rounded-sm group-data-[variant=line]/tabs-list:before:bg-foreground/6 group-data-[variant=line]/tabs-list:before:opacity-0 group-data-[variant=line]/tabs-list:before:transition-opacity group-data-[variant=line]/tabs-list:hover:before:opacity-100 group-data-[variant=line]/tabs-list:aria-selected:after:absolute group-data-[variant=line]/tabs-list:aria-selected:after:inset-x-0 group-data-[variant=line]/tabs-list:aria-selected:after:bottom-0 group-data-[variant=line]/tabs-list:aria-selected:after:border-b-2 group-data-[variant=line]/tabs-list:aria-selected:after:border-primary group-data-[variant=line]/tabs-list:focus-visible:-outline-offset-4 pointer-coarse:group-data-[variant=line]/tabs-list:h-11",
+        // segment: pressed item lifts onto the panel surface.
+        "group-data-[variant=segment]/tabs-list:min-w-7 group-data-[variant=segment]/tabs-list:rounded-xs group-data-[variant=segment]/tabs-list:px-2 group-data-[variant=segment]/tabs-list:aria-selected:bg-card group-data-[variant=segment]/tabs-list:aria-selected:shadow-[0_1px_2px_0_rgb(0_0_0/0.08)] group-data-[variant=segment]/tabs-list:focus-visible:-outline-offset-1 forced-colors:aria-selected:outline-1 forced-colors:aria-selected:outline",
+        "isolate",
         className,
       )}
       {...props}

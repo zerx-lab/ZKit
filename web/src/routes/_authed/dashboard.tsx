@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CalendarDaysIcon, ChevronRightIcon, RefreshCwIcon } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
+import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,9 +31,7 @@ export const Route = createFileRoute("/_authed/dashboard")({
   component: DashboardPage,
 });
 
-const panelClass = "min-w-0 rounded-sm border border-border bg-card";
-const tabClass = "relative h-full flex-none rounded-none border-0 px-3 text-muted-foreground hover:text-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground focus-visible:z-10 focus-visible:-outline-offset-1 aria-selected:after:absolute aria-selected:after:inset-x-2 aria-selected:after:bottom-0 aria-selected:after:border-b-2 aria-selected:after:border-current";
-const tabContentClass = "min-w-0 flex-none focus-visible:-outline-offset-1";
+const panelClass = "min-w-0 rounded-md border bg-card";
 const chartHeight = 232;
 
 const dashboardTabs = [
@@ -140,7 +139,7 @@ function AccountPanel() {
                     const key = `roles.${role}`;
                     const label = t(key);
                     return (
-                      <Badge key={role} variant="outline" className="h-auto min-w-0 rounded-sm px-1.5 py-0 whitespace-normal wrap-anywhere">
+                      <Badge key={role} variant="outline" className="h-auto min-w-0 whitespace-normal wrap-anywhere">
                         {label === key ? role : label}
                       </Badge>
                     );
@@ -410,69 +409,60 @@ function DashboardPage() {
   const dateLabel = new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(new Date());
 
   return (
-    <div className="@container/dashboard mx-auto w-full min-w-0 max-w-[1440px]">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight">{t("dashboard.title")}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t("dashboard.overviewDesc")}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <CalendarDaysIcon aria-hidden="true" className="size-3.5" />
-            {dateLabel}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            className="aria-disabled:opacity-50"
-            aria-disabled={isFetching}
-            onClick={() => { if (!isFetching) void refetch(); }}
-          >
-            <RefreshCwIcon aria-hidden="true" className={cn("size-3.5", isFetching && "motion-safe:animate-spin")} />
-            {t("common.refresh")}
-          </Button>
-        </div>
-      </header>
+    <div className="@container/dashboard mx-auto flex w-full min-w-0 max-w-[1440px] flex-col gap-4">
+      <PageHeader
+        title={t("dashboard.title")}
+        description={t("dashboard.overviewDesc")}
+        actions={
+          <>
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <CalendarDaysIcon aria-hidden="true" className="size-3.5" />
+              {dateLabel}
+              <span aria-hidden="true">·</span>
+              {t("dashboard.period14")}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="aria-disabled:opacity-50"
+              aria-disabled={isFetching}
+              onClick={() => { if (!isFetching) void refetch(); }}
+            >
+              <RefreshCwIcon aria-hidden="true" className={cn("size-3.5", isFetching && "motion-safe:animate-spin")} />
+              {t("common.refresh")}
+            </Button>
+          </>
+        }
+      />
 
-      <Tabs defaultValue="overview" className="gap-0">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-border">
-          <TabsList aria-label={t("dashboard.sections")} className="h-8 max-w-full justify-start overflow-x-auto rounded-none border-0 bg-transparent p-0">
-            {dashboardTabs.map(([value, label]) => (
-              <TabsTrigger key={value} value={value} className={tabClass}>{t(label)}</TabsTrigger>
-            ))}
-          </TabsList>
-          <span className="py-2 text-xs text-muted-foreground">{t("dashboard.period14")}</span>
-        </div>
-        <div aria-live="polite">
+      <Tabs defaultValue="overview">
+        <TabsList aria-label={t("dashboard.sections")}>
+          {dashboardTabs.map(([value, label]) => (
+            <TabsTrigger key={value} value={value}>{t(label)}</TabsTrigger>
+          ))}
+        </TabsList>
+        <div aria-live="polite" className="empty:sr-only">
           {error && (
-            <p className={cn(panelClass, "mt-3 px-4 py-3 text-sm text-muted-foreground")}>
+            <p className={cn(panelClass, "px-4 py-3 text-sm text-muted-foreground")}>
               {t(error.code === Code.PermissionDenied ? "dashboard.noPermission" : "dashboard.statsUnavailable")}
             </p>
           )}
         </div>
-        <TabsContent value="overview" className={tabContentClass}>
-          <div className="pt-3">
-            <Overview stats={stats} pending={isPending} number={number} unavailable={!!error} />
-          </div>
+        <TabsContent value="overview">
+          <Overview stats={stats} pending={isPending} number={number} unavailable={!!error} />
         </TabsContent>
-        <TabsContent value="access" className={tabContentClass} tabIndex={error ? -1 : 0}>
-          {!error && (
-            <div className="pt-3">
-              <AccessAnalytics stats={stats} pending={isPending} number={number} />
-            </div>
-          )}
+        <TabsContent value="access" tabIndex={error ? -1 : 0}>
+          {!error && <AccessAnalytics stats={stats} pending={isPending} number={number} />}
         </TabsContent>
-        <TabsContent value="operations" className={tabContentClass} tabIndex={error ? -1 : 0}>
+        <TabsContent value="operations" tabIndex={error ? -1 : 0}>
           {!error && (
-            <div className="pt-3">
-              <ChartPanel
-                title={t("dashboard.operationTrend")}
-                description={t("dashboard.operationTrendDesc")}
-                series={[{ key: "operations", label: t("dashboard.operations"), points: stats?.operationCount, color: CHART_COLORS.primary }]}
-                pending={isPending}
-                number={number}
-              />
-            </div>
+            <ChartPanel
+              title={t("dashboard.operationTrend")}
+              description={t("dashboard.operationTrendDesc")}
+              series={[{ key: "operations", label: t("dashboard.operations"), points: stats?.operationCount, color: CHART_COLORS.primary }]}
+              pending={isPending}
+              number={number}
+            />
           )}
         </TabsContent>
       </Tabs>

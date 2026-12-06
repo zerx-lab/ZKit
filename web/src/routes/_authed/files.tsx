@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
 import { ListPanel, ListToolbar } from "@/components/list-panel";
 import {
@@ -150,12 +151,7 @@ function FilesPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="space-y-1">
-          <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("filePage.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("filePage.subtitle")}</p>
-        </div>
-      </header>
+      <PageHeader title={t("filePage.title")} description={t("filePage.subtitle")} />
 
       <ListPanel>
         <ListToolbar>
@@ -175,7 +171,7 @@ function FilesPage() {
             </Button>
           </form>
           <Tabs value={view} onValueChange={(v) => setView(v as View)}>
-            <TabsList>
+            <TabsList variant="segment">
               <TabsTrigger value="list" aria-label={t("filePage.viewList")} title={t("filePage.viewList")}>
                 <ListIcon className="size-4" />
               </TabsTrigger>
@@ -207,7 +203,7 @@ function FilesPage() {
         )}
 
         <Pagination
-          className="border-t bg-card px-4 py-3"
+          className="border-t px-3 py-2"
           page={page}
           pageSize={pageSize}
           pageSizeOptions={[12, 24, 48, 96]}
@@ -494,10 +490,10 @@ function ListView({
           files.map((f) => (
             <TableRow key={String(f.id)}>
               <TableCell className="max-w-xs truncate font-medium">{f.name}</TableCell>
-              <TableCell className="text-muted-foreground">{formatSize(f.size)}</TableCell>
+              <TableCell className="text-muted-foreground tabular-nums">{formatSize(f.size)}</TableCell>
               <TableCell className="font-mono text-xs text-muted-foreground">{f.contentType}</TableCell>
               <TableCell><VisibilityBadge value={f.visibility} t={t} /></TableCell>
-              <TableCell className="text-muted-foreground">
+              <TableCell className="text-muted-foreground tabular-nums">
                 {f.createdAt ? new Date(f.createdAt).toLocaleString() : "—"}
               </TableCell>
               <TableCell className="text-right">
@@ -539,7 +535,7 @@ function GalleryView({
       {files.map((f) => {
         const previewable = canPreview(f.contentType);
         return (
-          <div key={String(f.id)} className="group flex flex-col overflow-hidden rounded-lg border">
+          <div key={String(f.id)} className="group flex flex-col overflow-hidden rounded-md border">
             <button
               type="button"
               disabled={!previewable}

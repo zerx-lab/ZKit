@@ -11,9 +11,9 @@ export function NotFound() {
 
   return (
     <div className="flex min-h-[60svh] min-w-0 flex-1 flex-col items-center justify-center gap-4 px-4 py-6 text-center sm:px-6">
-      <p className="text-4xl font-semibold tracking-tight text-muted-foreground sm:text-6xl">404</p>
+      <p className="text-4xl font-semibold tracking-tight text-faint-foreground tabular-nums sm:text-5xl">404</p>
       <div className="min-w-0 space-y-1 wrap-anywhere">
-        <h1 className="text-lg font-medium text-foreground">{t("notFound.title")}</h1>
+        <h1 className="text-base font-semibold text-foreground">{t("notFound.title")}</h1>
         <p className="text-sm text-muted-foreground">{t("notFound.description")}</p>
       </div>
       <Button asChild>

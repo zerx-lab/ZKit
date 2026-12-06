@@ -6,9 +6,11 @@ import { DownloadIcon, TrashIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
 import { Can } from "@/components/can";
+import { PageHeader } from "@/components/page-header";
 import { ListPanel, ListToolbar } from "@/components/list-panel";
 import {
   Dialog,
@@ -125,10 +127,7 @@ function ErrorLogsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <header className="shrink-0 space-y-1">
-        <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("logPage.errorTitle")}</h1>
-        <p className="text-sm text-muted-foreground">{t("logPage.subtitle")}</p>
-      </header>
+      <PageHeader title={t("logPage.errorTitle")} description={t("logPage.subtitle")} />
 
       <ListPanel>
         <ListToolbar>
@@ -226,9 +225,7 @@ function ErrorLogsPage() {
                   <TableCell className="font-mono text-xs">{String(log.id)}</TableCell>
                   <TableCell className="max-w-xs truncate font-mono text-xs">{log.procedure}</TableCell>
                   <TableCell>
-                    <span className="rounded-sm bg-destructive/10 px-1.5 py-0.5 text-xs font-medium text-destructive">
-                      {log.status}
-                    </span>
+                    <Badge variant="destructive">{log.status}</Badge>
                   </TableCell>
                   <TableCell className="font-mono text-xs">{log.ip}</TableCell>
                   <TableCell className="max-w-xs">
@@ -253,7 +250,7 @@ function ErrorLogsPage() {
                     )}
                   </TableCell>
                   <TableCell className="font-mono text-xs">{String(log.userId)}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
+                  <TableCell className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                     {log.createdAt ? new Date(log.createdAt).toLocaleString() : "—"}
                   </TableCell>
                 </TableRow>
@@ -262,7 +259,7 @@ function ErrorLogsPage() {
           </TableBody>
         </Table>
         <Pagination
-          className="border-t bg-card px-4 py-3"
+          className="border-t px-3 py-2"
           page={page}
           pageSize={pageSize}
           total={total}

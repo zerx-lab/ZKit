@@ -61,20 +61,20 @@ function RegisterPage() {
         <LanguageSwitcher />
       </div>
 
-      <Card className="my-auto w-full max-w-sm">
-        <CardHeader>
+      <Card className="my-auto w-full max-w-sm py-6">
+        <CardHeader className="px-6">
           <div className="mb-1 flex items-center gap-2.5">
-            <BrandLogo />
-            <span className="min-w-0 text-lg font-semibold wrap-anywhere">{t("app.name")}</span>
+            <BrandLogo className="size-7" />
+            <span className="min-w-0 text-base font-semibold wrap-anywhere">{t("app.name")}</span>
           </div>
-          <CardTitle className="text-xl">
+          <CardTitle className="text-lg">
             {registerOpen || siteQuery.isPending ? t("register.title") : t("register.closed")}
           </CardTitle>
           <CardDescription>
             {registerOpen || siteQuery.isPending ? t("register.subtitle") : t("register.closedHint")}
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-6">
           {!siteQuery.isPending && !registerOpen ? (
             <p className="text-center text-sm text-muted-foreground">
               <Link to="/login" className="font-medium text-primary hover:underline">

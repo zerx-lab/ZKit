@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
 import { Can } from "@/components/can";
 import { ListPanel } from "@/components/list-panel";
+import { PageHeader } from "@/components/page-header";
 import {
   Dialog,
   DialogContent,
@@ -91,8 +92,14 @@ function JobsPage() {
   const columns = useMemo(
     () => columnHelper.columns([
       columnHelper.accessor("name", { header: t("jobs.nameLabel") }),
-      columnHelper.accessor("handler", { header: t("jobs.handlerLabel") }),
-      columnHelper.accessor("cronExpr", { header: t("jobs.cronLabel") }),
+      columnHelper.accessor("handler", {
+        header: t("jobs.handlerLabel"),
+        cell: (info) => <span className="font-mono text-xs">{info.getValue()}</span>,
+      }),
+      columnHelper.accessor("cronExpr", {
+        header: t("jobs.cronLabel"),
+        cell: (info) => <span className="font-mono text-xs">{info.getValue()}</span>,
+      }),
       columnHelper.accessor("enabled", {
         header: t("jobs.enabledLabel"),
         cell: (info) => (
@@ -101,8 +108,9 @@ function JobsPage() {
       }),
       columnHelper.accessor("lastRunAt", {
         header: t("jobs.lastRunAt"),
-        cell: (info) =>
-          info.getValue() ? new Date(info.getValue()).toLocaleString() : "—",
+        cell: (info) => (
+          <span className="tabular-nums">{info.getValue() ? new Date(info.getValue()).toLocaleString() : "—"}</span>
+        ),
       }),
       columnHelper.display({
         id: "actions",
@@ -122,15 +130,15 @@ function JobsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="space-y-1">
-          <h1 className="text-lg leading-tight font-semibold tracking-tight">{t("jobs.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("jobs.subtitle")}</p>
-        </div>
-        <Can code="job:create">
-          <CreateJobDialog />
-        </Can>
-      </header>
+      <PageHeader
+        title={t("jobs.title")}
+        description={t("jobs.subtitle")}
+        actions={
+          <Can code="job:create">
+            <CreateJobDialog />
+          </Can>
+        }
+      />
 
       <ListPanel>
         <Table>
@@ -171,7 +179,7 @@ function JobsPage() {
         </Table>
 
         <Pagination
-          className="border-t bg-card px-4 py-3"
+          className="border-t px-3 py-2"
           page={page}
           pageSize={pageSize}
           total={total}
@@ -491,7 +499,9 @@ function JobHistoryDrawer({ job, onClose }: { job: Job; onClose: () => void }) {
     () => execColHelper.columns([
       execColHelper.accessor("startedAt", {
         header: t("jobs.execStarted"),
-        cell: (info) => (info.getValue() ? new Date(info.getValue()).toLocaleString() : "—"),
+        cell: (info) => (
+          <span className="tabular-nums">{info.getValue() ? new Date(info.getValue()).toLocaleString() : "—"}</span>
+        ),
       }),
       execColHelper.accessor("status", {
         header: t("jobs.execStatus"),
@@ -501,7 +511,7 @@ function JobHistoryDrawer({ job, onClose }: { job: Job; onClose: () => void }) {
       }),
       execColHelper.accessor("durationMs", {
         header: t("jobs.execDuration"),
-        cell: (info) => Number(info.getValue()),
+        cell: (info) => <span className="tabular-nums">{Number(info.getValue())}</span>,
       }),
       execColHelper.accessor("error", {
         header: t("jobs.execError"),
@@ -554,7 +564,7 @@ function JobHistoryDrawer({ job, onClose }: { job: Job; onClose: () => void }) {
             </TableBody>
           </Table>
           <Pagination
-            className="border-t bg-card px-4 py-3"
+            className="border-t px-3 py-2"
             page={page}
             pageSize={pageSize}
             total={total}

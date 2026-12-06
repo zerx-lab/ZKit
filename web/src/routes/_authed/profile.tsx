@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -42,10 +43,11 @@ function ProfilePage() {
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col gap-4">
-      <header className="space-y-1">
-        <h1 id="profile-title" className="text-2xl font-semibold tracking-tight">{t("profile.title")}</h1>
-        <p className="text-sm text-muted-foreground">{t("profile.subtitle")}</p>
-      </header>
+      <PageHeader
+        title={t("profile.title")}
+        description={t("profile.subtitle")}
+        titleProps={{ id: "profile-title" }}
+      />
 
       {user ? (
         <Tabs value={section} onValueChange={setSection} className="min-h-0 flex-1">
@@ -54,13 +56,13 @@ function ProfilePage() {
             <TabsTrigger value="password">{t("profile.passwordTab")}</TabsTrigger>
             <TabsTrigger value="two-factor">{t("profile.twoFactorSection")}</TabsTrigger>
           </TabsList>
-          <TabsContent value="information" forceMount hidden={section !== "information"} className="overflow-auto pb-1">
+          <TabsContent value="information" forceMount hidden={section !== "information"} className="overflow-auto">
             <ProfileForm user={user} />
           </TabsContent>
-          <TabsContent value="password" forceMount hidden={section !== "password"} className="overflow-auto pb-1">
+          <TabsContent value="password" forceMount hidden={section !== "password"} className="overflow-auto">
             <ChangePasswordForm />
           </TabsContent>
-          <TabsContent value="two-factor" forceMount hidden={section !== "two-factor"} className="overflow-auto pb-1">
+          <TabsContent value="two-factor" forceMount hidden={section !== "two-factor"} className="overflow-auto">
             <TwoFactorSection totpEnabled={user.totpEnabled} />
           </TabsContent>
         </Tabs>
@@ -252,7 +254,7 @@ function ChangePasswordForm() {
   return (
     <Card className="max-w-2xl gap-4 py-4">
       <CardHeader className="px-4">
-        <h2 className="font-semibold">{t("profile.passwordSection")}</h2>
+        <h2 className="text-sm font-semibold">{t("profile.passwordSection")}</h2>
         <CardDescription>{t("profile.passwordDesc")}</CardDescription>
       </CardHeader>
       <CardContent className="px-4">
@@ -448,7 +450,7 @@ function TwoFactorSection({ totpEnabled }: { totpEnabled: boolean }) {
             )}
             <details className="text-sm">
               <summary className="min-h-8 cursor-pointer rounded-sm py-1.5 text-foreground hover:text-primary">{t("profile.secretLabel")}</summary>
-              <code className="mt-1 block break-all rounded bg-muted px-2 py-1 font-mono text-xs">{secret}</code>
+              <code className="mt-1 block break-all rounded-sm bg-muted px-2 py-1 font-mono text-xs">{secret}</code>
             </details>
             <Separator />
             <Label htmlFor="activate-code">{t("profile.setupStep2")}</Label>
@@ -476,7 +478,7 @@ function TwoFactorSection({ totpEnabled }: { totpEnabled: boolean }) {
           <div className="flex flex-col gap-3">
             <p className="font-medium">{t("profile.recoveryCodes")}</p>
             <p className="text-sm text-muted-foreground">{t("profile.recoveryCodesDesc")}</p>
-            <div className="grid grid-cols-2 gap-1 rounded border bg-muted p-3 font-mono text-sm">
+            <div className="grid grid-cols-2 gap-1 rounded-sm border bg-muted p-3 font-mono text-sm">
               {recoveryCodes.map((c) => (
                 <span key={c} className="wrap-anywhere">{c}</span>
               ))}

@@ -46,9 +46,9 @@ export interface PaginationProps {
 }
 
 const itemBase =
-  "inline-flex min-h-8 min-w-8 items-center justify-center rounded-md border px-2 py-1 text-sm leading-5 tabular-nums transition-colors focus-visible:-outline-offset-1 disabled:pointer-events-none disabled:opacity-40 pointer-coarse:min-h-10 pointer-coarse:min-w-10";
-const itemIdle = "border-transparent text-foreground hover:bg-accent hover:text-accent-foreground";
-const itemActive = "border-primary bg-card font-semibold text-primary";
+  "inline-flex min-h-7 min-w-7 items-center justify-center rounded-sm border px-1.5 text-sm leading-5 font-medium tabular-nums transition-colors duration-150 focus-visible:-outline-offset-1 disabled:pointer-events-none disabled:opacity-40 pointer-coarse:min-h-10 pointer-coarse:min-w-10";
+const itemIdle = "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground";
+const itemActive = "border-primary bg-primary/8 text-primary";
 
 export function Pagination({
   page,
@@ -144,7 +144,7 @@ export function Pagination({
         </ul>
 
         <Select value={String(pageSize)} onValueChange={(v) => onChange(1, Number(v))}>
-          <SelectTrigger size="sm" aria-label={t("common.pageSize")} className="tabular-nums">
+          <SelectTrigger size="sm" aria-label={t("common.pageSize")} className="min-h-7 tabular-nums">
             <SelectValue />
           </SelectTrigger>
           <SelectContent align="end">
@@ -156,7 +156,7 @@ export function Pagination({
           </SelectContent>
         </Select>
 
-        <label className="flex items-center gap-2 text-sm leading-5 whitespace-nowrap">
+        <label className="flex items-center gap-2 text-sm leading-5 whitespace-nowrap text-muted-foreground">
           <span>{t("common.jumpTo")}</span>
           <Input
             type="number"
@@ -168,7 +168,7 @@ export function Pagination({
             onKeyDown={onJumpKey}
             onBlur={commitJump}
             aria-label={t("common.jumpTo")}
-            className="w-14 px-2 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            className="min-h-7 w-14 px-2 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
           <span>{t("common.jumpUnit")}</span>
         </label>
