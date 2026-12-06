@@ -33,6 +33,11 @@ jobs:
         run: go tool nilaway -include-pkgs=github.com/zerx-lab/zkit -exclude-pkgs=github.com/zerx-lab/zkit/gen,github.com/zerx-lab/zkit/internal/query,github.com/zerx-lab/zkit/web ./...
       - name: go test (race)
         run: go test -race -count=1 ./...
+      - name: Project memory (test + check)
+        if: hashFiles('.agents/skills/zerx-memory/scripts/memory.mjs') != ''
+        run: |
+          node --test .agents/skills/zerx-memory/scripts/memory.test.mjs
+          node .agents/skills/zerx-memory/scripts/memory.mjs check
 
   frontend:
     name: Frontend (lint + typecheck + test)
