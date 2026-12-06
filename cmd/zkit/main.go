@@ -195,6 +195,15 @@ func runNew(newModule, destDir, brand, db, from string, agent agentTarget) error
 			services["zerx.v1."+string(match[1])] = true
 		}
 	}
+	if err := os.MkdirAll(destAbs, 0o777); err != nil {
+		return err
+	}
+	dest, err := os.OpenRoot(destAbs)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dest.Close() }()
+
 	for _, rel := range files.paths {
 		slash := filepath.ToSlash(rel)
 		if pluginAsset(slash, names) {
@@ -211,11 +220,10 @@ func runNew(newModule, destDir, brand, db, from string, agent agentTarget) error
 			}
 		}
 		out := r.rewrite(rel, data)
-		dst := filepath.Join(destAbs, rel)
-		if mkErr := os.MkdirAll(filepath.Dir(dst), 0o777); mkErr != nil {
+		if mkErr := dest.MkdirAll(filepath.Dir(rel), 0o777); mkErr != nil {
 			return mkErr
 		}
-		if wErr := os.WriteFile(dst, out, 0o666); wErr != nil {
+		if wErr := dest.WriteFile(rel, out, 0o666); wErr != nil {
 			return fmt.Errorf("writing %s: %w", rel, wErr)
 		}
 	}
@@ -226,14 +234,13 @@ func runNew(newModule, destDir, brand, db, from string, agent agentTarget) error
 		}
 	}
 
-	// FIX B: synthesize the embed placeholder. vite's emptyOutDir deletes it
-	// locally and git never tracks it, so //go:embed all:dist would fail to
-	// compile without this.
-	gitkeep := filepath.Join(destAbs, "internal", "web", "dist", ".gitkeep")
-	if mkErr := os.MkdirAll(filepath.Dir(gitkeep), 0o777); mkErr != nil {
+	// Vite can remove the tracked placeholder from a local template.
+	// Restore it so //go:embed all:dist works before the first frontend build.
+	gitkeep := filepath.Join("internal", "web", "dist", ".gitkeep")
+	if mkErr := dest.MkdirAll(filepath.Dir(gitkeep), 0o777); mkErr != nil {
 		return mkErr
 	}
-	if wErr := os.WriteFile(gitkeep, nil, 0o666); wErr != nil {
+	if wErr := dest.WriteFile(gitkeep, nil, 0o666); wErr != nil {
 		return wErr
 	}
 
