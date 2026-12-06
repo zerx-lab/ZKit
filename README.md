@@ -22,7 +22,7 @@ Go · connectRPC · GORM ·  React 19 · TanStack · Tailwind v4
 - **声明式契约** — proto 单一来源,生成 Go / TypeScript 类型、connectRPC client 与 protovalidate 校验。
 - **类型安全全链路** — 后端 GORM 泛型 API + CLI 代码生成;前端 connect-query + Zod 4。
 - **开箱认证授权** — JWT(会话级 jti)+ 最小 RBAC;授权由 Casbin 拦截器统一裁决,handler 零侵入。
-- **无默认账号** — 首位注册用户自动成为管理员,安全合规。
+- **无默认账号** — 默认开发配置下，首位注册用户成为管理员。生产 Compose 使用离线初始化。
 - **后台工作台** — 桌面可收起侧栏，手机使用抽屉导航。顶栏可切换明暗模式和主题色（默认 Ant Design 蓝 `#1677FF`）。个人中心与网站设置按任务分栏，支持中英切换。
 - **多数据源** — PostgreSQL / MySQL / SQLite(纯 Go 驱动,无 CGO)。
 - **质量门禁** — nilaway 空指针分析、govet nilness、golangci-lint、严格 TypeScript。
@@ -42,11 +42,11 @@ Go · connectRPC · GORM ·  React 19 · TanStack · Tailwind v4
 > 前置:Go 1.26+、[Bun](https://bun.sh)、[Task](https://taskfile.dev)、buf、Docker。
 
 ```bash
-# 首次设置:装工具/依赖 → 生成代码 → 创建 .env → 启动 dev PostgreSQL
+# 首次设置：装工具和依赖、生成代码、创建 .env。按现有数据库设置 DB_DRIVER 和 DB_DSN。
 task sync
 
 # 启动开发环境(两个终端各跑一个,Ctrl+C 停止;无热重载,改代码后重跑)
-task dev:backend   # 后端(含 db:up + go run)
+task dev:backend   # 连接 .env 配置的数据库，启动 Go 服务
 task dev:web       # 前端 Vite(:5173 代理到 :8080)
 ```
 
@@ -102,7 +102,7 @@ task docker:build # 构建 distroless 镜像
 task docker:up    # 起整套 compose(app + postgres)
 ```
 
-生产运行需设置 `JWT_SECRET`(缺失则启动失败)。
+生产 Compose 从 `.env.production` 读取 `JWT_SECRET` 和 `POSTGRES_PASSWORD`。首次部署前从 `.env.production.example` 复制配置并设置独立随机密钥。默认关闭匿名首位管理员认领，使用 `admin bootstrap` 初始化。已有数据库需使用原数据库密码。首次初始化、卷迁移和备份恢复见[生产运维说明](docs/ops.md)。
 
 ## 🛠 常用命令
 

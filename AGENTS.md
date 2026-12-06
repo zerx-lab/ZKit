@@ -9,7 +9,7 @@
 - **后端**:Go + [connectRPC](https://connectrpc.com)(HTTP/1.1 + h2c)、[GORM](https://gorm.io) 泛型 API + GORM CLI 代码生成、多数据源(PostgreSQL / MySQL / SQLite)。
 - **前端**:React 19 + Vite + TanStack(Router / Query / Table / Form)+ Radix(shadcn/ui)+ Tailwind v4 + Zod 4;侧边栏管理布局、暗/亮主题、中英(zh/en)i18n。
 - **打包**:后端用 `go:embed` 内嵌前端产物;`CGO_ENABLED=0` 全静态二进制 + distroless 镜像(无 glibc,镜像约 44 MB)。
-- **契约**:proto 声明式校验(protovalidate)、JWT 认证、最小 RBAC;无默认账号——首次注册的用户自动成为管理员。
+- **契约**:proto 声明式校验(protovalidate)、JWT 认证、最小 RBAC;无默认账号。开发环境允许首次注册认领管理员；生产 Compose 使用离线初始化。
 - **质量门禁**:Go 空指针静态分析(nilaway)、govet nilness、golangci-lint;前端严格 TypeScript + ESLint。
 
 数据流:浏览器 SPA → `/api/...`(同源)→ HTTP 中间件(客户端 IP / request-id / 安全头 / CORS)→ 拦截器链(错误脱敏 → 日志 → 限流 → 认证 → 操作日志+recover → Casbin → 校验)→ service → GORM → 数据库。生产为单二进制同源部署;开发用 Vite 代理(`:5173` → `:8080`)。
@@ -72,8 +72,8 @@
 
 | 命令 | 作用 |
 |---|---|
-| `task sync` | 首次设置:装工具/依赖 → 生成代码 → `go mod tidy` → 创建 `.env` → 启动 dev PostgreSQL(`docker compose up -d --wait postgres`) |
-| `task dev:backend` / `task dev:web` | 各自前台运行(自行在两个终端管理,Ctrl+C 停止),**无热重载/无 TUI**。`dev:backend` 先 `db:up` 再 `go run ./cmd/server`(改代码后重跑即可);`dev:web` 跑 Vite,前端 `:5173` 代理到后端 `:8080`。改 `.proto` 后手动 `task gen` 再重跑后端 |
+| `task sync` | 首次设置:装工具/依赖 → 生成代码 → `go mod tidy` → 创建 `.env`。开发库由 `DB_DRIVER` 和 `DB_DSN` 指向现有实例 |
+| `task dev:backend` / `task dev:web` | 各自前台运行(自行在两个终端管理,Ctrl+C 停止),**无热重载/无 TUI**。`dev:backend` 用 `.env` 连接现有数据库并运行 `go run ./cmd/server`(改代码后重跑即可);`dev:web` 跑 Vite,前端 `:5173` 代理到后端 `:8080`。改 `.proto` 后手动 `task gen` 再重跑后端 |
 | `task new` | 基于本模板创建新项目(改 module / 品牌 / 库名);仓库内 `task new -- github.com/acme/foo ../foo [--brand Foo] [--db foo]`;也可 `go install .../cmd/zkit@latest` 全局用。模板来源三态:`--from` 指定 / `go run`(devel)用当前目录 / 安装态按 tag clone 到 `~/.ZKit/<version>`(CLI 与模板同 tag 锁定)。proto 包名 `zerx.v1` 保留;新项目仅需 `go build` |
 | `task gen` | 生成全部代码(proto Go/TS + GORM 查询) |
 | `task build` | 构建 SPA → 本机单二进制(内嵌 SPA),产物 `bin/zkit[.exe]` |
@@ -81,7 +81,7 @@
 | `task lint` | 后端 golangci-lint + nilaway;前端 ESLint + `tsc --noEmit` |
 | `task test` | `go test ./...` + 前端 `vitest`(`web/src/**/*.test.{ts,tsx}`) |
 | `task run` | 运行已构建二进制(需 `JWT_SECRET`,`.env` 在 dev 即可) |
-| `task docker:build` / `docker:up` / `docker:down` / `db:up` / `db:down` | 构建镜像 / 起停整套 compose(app + postgres,数据持久化于命名卷 `zkit_pgdata`)/ 起停本地 dev PostgreSQL。MySQL 在 `docker-compose.yml` 中默认注释,需手动取消注释启用 |
+| `task docker:build` / `docker:up` / `docker:down` | 构建目标平台镜像、起停生产 Compose。PostgreSQL 与本地上传分别使用持久卷。开发启动连接 `.env` 指定的现有数据库。 |
 | `task deps:update` / `deps:rollback` | 升级全部依赖(先快照)/ 从快照回退 |
 
 **提交前务必**:`task lint && task test`。
@@ -112,7 +112,7 @@
 
 常驻三条不变量:
 - **生产必设 `JWT_SECRET`**:缺失则启动失败(`os.Exit(1)`)。
-- **无默认账号**:不 seed 管理员;首次在 `/register` 注册即管理员。公开注册默认开启,可在网站设置关闭;新用户默认角色可配(禁 admin)。
+- **无默认账号**：`AUTH_DISABLE_PUBLIC_BOOTSTRAP=true` 时用离线 `admin bootstrap` 初始化。普通公开注册受网站设置控制，新用户默认角色禁用 `admin`。
 - **纯 Go / CGO-free**:构建 `CGO_ENABLED=0`;新增依赖须纯 Go。
 
 JWT/会话/刷新/验证码/防爆破/审计/上传/存储/进程内状态/IP 来源等机制详见 `skill://zerx-security`;role-as-code 局限见 `skill://zerx-authz`。
