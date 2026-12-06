@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 
+	"buf.build/go/protovalidate"
 	casbin "github.com/casbin/casbin/v3"
 	"github.com/xuri/excelize/v2"
 	"gorm.io/gorm"
 
+	zerxv1 "github.com/zerx-lab/zkit/gen/go/zerx/v1"
 	"github.com/zerx-lab/zkit/gen/go/zerx/v1/zerxv1connect"
 	"github.com/zerx-lab/zkit/internal/auth"
 	"github.com/zerx-lab/zkit/internal/model"
@@ -35,7 +38,6 @@ func importUsersTemplateHandler(issuer *auth.Issuer, enforcer *casbin.SyncedCach
 		defer func() { _ = f.Close() }()
 		const sheet = "Sheet1"
 		setRow(f, sheet, 1, "email", "name", "password", "roles", "nickname", "phone")
-		setRow(f, sheet, 2, "user@example.com", "示例用户", "Passw0rd!", "user;admin", "昵称", "13800000000")
 		w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 		w.Header().Set("Content-Disposition", "attachment; filename=users_template.xlsx")
 		_ = f.Write(w)
@@ -91,7 +93,7 @@ func importUsersHandler(issuer *auth.Issuer, enforcer *casbin.SyncedCachedEnforc
 			if i == 0 {
 				continue // header
 			}
-			if len(row) == 0 || strings.TrimSpace(at(row, 0)) == "" {
+			if !slices.ContainsFunc(row, func(cell string) bool { return strings.TrimSpace(cell) != "" }) {
 				continue
 			}
 			email := strings.TrimSpace(at(row, 0))
@@ -114,18 +116,16 @@ func importUsersHandler(issuer *auth.Issuer, enforcer *casbin.SyncedCachedEnforc
 }
 
 func importOne(ctx context.Context, db *gorm.DB, policy *auth.Policy, validRoles map[string]bool, email, name, password, rolesRaw, nickname, phone string) string {
-	if !strings.Contains(email, "@") {
-		return "邮箱格式无效"
+	if email == "" {
+		return "邮箱不能为空"
 	}
-	if name == "" {
-		return "姓名不能为空"
+	roles := splitRoles(rolesRaw)
+	req := &zerxv1.CreateUserRequest{Email: email, Name: name, Password: password, Roles: roles, Nickname: nickname, Phone: phone}
+	if err := protovalidate.Validate(req); err != nil {
+		return err.Error()
 	}
 	if err := policy.Validate(password); err != nil {
 		return err.Error()
-	}
-	roles := splitRoles(rolesRaw)
-	if len(roles) == 0 {
-		return "至少需要一个角色"
 	}
 	for _, rc := range roles {
 		if !validRoles[rc] {
