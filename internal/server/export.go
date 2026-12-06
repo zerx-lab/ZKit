@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/zerx-lab/zkit/gen/go/zerx/v1/zerxv1connect"
 	"github.com/zerx-lab/zkit/internal/auth"
 	"github.com/zerx-lab/zkit/internal/model"
+	"github.com/zerx-lab/zkit/internal/service"
 )
 
 // exportHandler streams an .xlsx export for users / operation-logs / login-logs
@@ -30,8 +33,10 @@ func exportHandler(issuer *auth.Issuer, enforcer *casbin.SyncedCachedEnforcer, d
 		switch resource {
 		case "users":
 			proc = zerxv1connect.UserServiceListUsersProcedure
-		case "operation-logs", "error-logs":
+		case "operation-logs":
 			proc = zerxv1connect.LogServiceListOperationLogsProcedure
+		case "error-logs":
+			proc = zerxv1connect.LogServiceListErrorLogsProcedure
 		case "login-logs":
 			proc = zerxv1connect.LogServiceListLoginLogsProcedure
 		default:
@@ -46,14 +51,15 @@ func exportHandler(issuer *auth.Issuer, enforcer *casbin.SyncedCachedEnforcer, d
 		defer func() { _ = f.Close() }()
 		const sheet = "Sheet1"
 
+		params := r.URL.Query()
 		var err error
 		switch resource {
 		case "users":
-			err = writeUsersSheet(r.Context(), db, f, sheet)
+			err = writeUsersSheet(r.Context(), db, f, sheet, params.Get("keyword"))
 		case "login-logs":
-			err = writeLoginLogsSheet(r.Context(), db, f, sheet, r)
+			err = writeLoginLogsSheet(r.Context(), db, f, sheet, params)
 		default: // operation-logs, error-logs
-			err = writeOperationLogsSheet(r.Context(), db, f, sheet, r, resource == "error-logs")
+			err = writeOperationLogsSheet(r.Context(), db, f, sheet, params, resource == "error-logs")
 		}
 		if err != nil {
 			http.Error(w, "export failed", http.StatusInternalServerError)
@@ -71,11 +77,14 @@ func setRow(f *excelize.File, sheet string, row int, vals ...any) {
 	_ = f.SetSheetRow(sheet, cell, &vals)
 }
 
-func writeUsersSheet(ctx context.Context, db *gorm.DB, f *excelize.File, sheet string) error {
+func writeUsersSheet(ctx context.Context, db *gorm.DB, f *excelize.File, sheet, keyword string) error {
 	setRow(f, sheet, 1, "ID", "Email", "Name", "Nickname", "Phone", "Roles", "Status", "CreatedAt")
-	users, err := gorm.G[model.User](db).Order("id ASC").Find(ctx)
+	users, err := service.UsersQuery(db, keyword).Find(ctx)
 	if err != nil {
 		return err
+	}
+	if len(users) == 0 {
+		return nil
 	}
 	roleMap, err := allUserRoles(ctx, db)
 	if err != nil {
@@ -101,15 +110,17 @@ func allUserRoles(ctx context.Context, db *gorm.DB) (map[uint64][]string, error)
 	return out, nil
 }
 
-func writeOperationLogsSheet(ctx context.Context, db *gorm.DB, f *excelize.File, sheet string, r *http.Request, errorsOnly bool) error {
+func writeOperationLogsSheet(ctx context.Context, db *gorm.DB, f *excelize.File, sheet string, params url.Values, errorsOnly bool) error {
 	setRow(f, sheet, 1, "ID", "UserEmail", "Procedure", "Method", "IP", "Status", "Error", "LatencyMS", "CreatedAt")
-	q := db.WithContext(ctx).Model(&model.OperationLog{})
-	if errorsOnly {
-		q = q.Where("status <> ?", "ok")
-	}
-	q = applyLogFilters(q, r)
-	var rows []model.OperationLog
-	if err := q.Order("id DESC").Find(&rows).Error; err != nil {
+	rows, err := service.OperationLogsQuery(db, service.OperationLogFilter{
+		Keyword:    params.Get("keyword"),
+		Status:     params.Get("status"),
+		Method:     params.Get("method"),
+		StartAt:    params.Get("start_at"),
+		EndAt:      params.Get("end_at"),
+		ErrorsOnly: errorsOnly,
+	}).Find(ctx)
+	if err != nil {
 		return err
 	}
 	for i := range rows {
@@ -119,17 +130,16 @@ func writeOperationLogsSheet(ctx context.Context, db *gorm.DB, f *excelize.File,
 	return nil
 }
 
-func writeLoginLogsSheet(ctx context.Context, db *gorm.DB, f *excelize.File, sheet string, r *http.Request) error {
+func writeLoginLogsSheet(ctx context.Context, db *gorm.DB, f *excelize.File, sheet string, params url.Values) error {
 	setRow(f, sheet, 1, "ID", "Email", "IP", "Success", "Error", "CreatedAt")
-	q := db.WithContext(ctx).Model(&model.LoginLog{})
-	if t, err := time.Parse(time.RFC3339, r.URL.Query().Get("start_at")); err == nil {
-		q = q.Where("created_at >= ?", t)
-	}
-	if t, err := time.Parse(time.RFC3339, r.URL.Query().Get("end_at")); err == nil {
-		q = q.Where("created_at <= ?", t)
-	}
-	var rows []model.LoginLog
-	if err := q.Order("id DESC").Find(&rows).Error; err != nil {
+	success, _ := strconv.ParseInt(params.Get("success"), 10, 32)
+	rows, err := service.LoginLogsQuery(db, service.LoginLogFilter{
+		Keyword: params.Get("keyword"),
+		StartAt: params.Get("start_at"),
+		EndAt:   params.Get("end_at"),
+		Success: int32(success),
+	}).Find(ctx)
+	if err != nil {
 		return err
 	}
 	for i := range rows {
@@ -137,20 +147,4 @@ func writeLoginLogsSheet(ctx context.Context, db *gorm.DB, f *excelize.File, she
 		setRow(f, sheet, i+2, l.ID, l.Email, l.IP, l.Success, l.Error, l.CreatedAt.Format(time.RFC3339))
 	}
 	return nil
-}
-
-func applyLogFilters(q *gorm.DB, r *http.Request) *gorm.DB {
-	if v := r.URL.Query().Get("status"); v != "" {
-		q = q.Where("status = ?", v)
-	}
-	if v := r.URL.Query().Get("method"); v != "" {
-		q = q.Where("method = ?", v)
-	}
-	if t, err := time.Parse(time.RFC3339, r.URL.Query().Get("start_at")); err == nil {
-		q = q.Where("created_at >= ?", t)
-	}
-	if t, err := time.Parse(time.RFC3339, r.URL.Query().Get("end_at")); err == nil {
-		q = q.Where("created_at <= ?", t)
-	}
-	return q
 }

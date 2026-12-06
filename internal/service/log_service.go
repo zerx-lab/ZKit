@@ -25,7 +25,13 @@ func NewLogService(db *gorm.DB) *LogService {
 }
 
 func (s *LogService) ListOperationLogs(ctx context.Context, req *connect.Request[zerxv1.ListOperationLogsRequest]) (*connect.Response[zerxv1.ListOperationLogsResponse], error) {
-	logs, total, err := s.queryOperation(ctx, req.Msg.GetPage().GetPage(), req.Msg.GetPage().GetPageSize(), req.Msg.GetKeyword(), false, req.Msg.GetStatus(), req.Msg.GetMethod(), req.Msg.GetStartAt(), req.Msg.GetEndAt())
+	logs, total, err := s.queryOperation(ctx, req.Msg.GetPage(), OperationLogFilter{
+		Keyword: req.Msg.GetKeyword(),
+		Status:  req.Msg.GetStatus(),
+		Method:  req.Msg.GetMethod(),
+		StartAt: req.Msg.GetStartAt(),
+		EndAt:   req.Msg.GetEndAt(),
+	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -34,7 +40,14 @@ func (s *LogService) ListOperationLogs(ctx context.Context, req *connect.Request
 }
 
 func (s *LogService) ListErrorLogs(ctx context.Context, req *connect.Request[zerxv1.ListErrorLogsRequest]) (*connect.Response[zerxv1.ListErrorLogsResponse], error) {
-	logs, total, err := s.queryOperation(ctx, req.Msg.GetPage().GetPage(), req.Msg.GetPage().GetPageSize(), req.Msg.GetKeyword(), true, req.Msg.GetStatus(), req.Msg.GetMethod(), req.Msg.GetStartAt(), req.Msg.GetEndAt())
+	logs, total, err := s.queryOperation(ctx, req.Msg.GetPage(), OperationLogFilter{
+		Keyword:    req.Msg.GetKeyword(),
+		Status:     req.Msg.GetStatus(),
+		Method:     req.Msg.GetMethod(),
+		StartAt:    req.Msg.GetStartAt(),
+		EndAt:      req.Msg.GetEndAt(),
+		ErrorsOnly: true,
+	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -42,37 +55,17 @@ func (s *LogService) ListErrorLogs(ctx context.Context, req *connect.Request[zer
 	return connect.NewResponse(&zerxv1.ListErrorLogsResponse{Logs: logs, Total: total}), nil
 }
 
-func (s *LogService) queryOperation(ctx context.Context, page, pageSize int32, keyword string, errorsOnly bool, status, method, startAt, endAt string) ([]*zerxv1.OperationLog, int64, error) {
-	_, ps, offset := normalizePage(page, pageSize)
+func (s *LogService) queryOperation(ctx context.Context, page *zerxv1.PageRequest, filter OperationLogFilter) ([]*zerxv1.OperationLog, int64, error) {
+	_, ps, offset := normalizePage(page.GetPage(), page.GetPageSize())
+	q := OperationLogsQuery(s.db, filter)
 
-	q := s.db.WithContext(ctx).Model(&model.OperationLog{})
-	if errorsOnly {
-		q = q.Where("status <> ?", "ok")
-	}
-	if keyword != "" {
-		like := "%" + keyword + "%"
-		q = q.Where("procedure LIKE ? OR user_email LIKE ?", like, like)
-	}
-	if status != "" {
-		q = q.Where("status = ?", status)
-	}
-	if method != "" {
-		q = q.Where("method = ?", method)
-	}
-	if t, err := time.Parse(time.RFC3339, startAt); err == nil {
-		q = q.Where("created_at >= ?", t)
-	}
-	if t, err := time.Parse(time.RFC3339, endAt); err == nil {
-		q = q.Where("created_at <= ?", t)
-	}
-
-	var total int64
-	if err := q.Count(&total).Error; err != nil {
+	total, err := q.Count(ctx, "id")
+	if err != nil {
 		return nil, 0, err
 	}
 
-	var rows []model.OperationLog
-	if err := q.Order("id DESC").Limit(ps).Offset(offset).Find(&rows).Error; err != nil {
+	rows, err := q.Limit(ps).Offset(offset).Find(ctx)
+	if err != nil {
 		return nil, 0, err
 	}
 
@@ -87,31 +80,20 @@ func (s *LogService) queryOperation(ctx context.Context, page, pageSize int32, k
 func (s *LogService) ListLoginLogs(ctx context.Context, req *connect.Request[zerxv1.ListLoginLogsRequest]) (*connect.Response[zerxv1.ListLoginLogsResponse], error) {
 	_, ps, offset := normalizePage(req.Msg.GetPage().GetPage(), req.Msg.GetPage().GetPageSize())
 
-	q := s.db.WithContext(ctx).Model(&model.LoginLog{})
-	if kw := req.Msg.GetKeyword(); kw != "" {
-		like := "%" + kw + "%"
-		q = q.Where("email LIKE ? OR ip LIKE ?", like, like)
-	}
-	if t, err := time.Parse(time.RFC3339, req.Msg.GetStartAt()); err == nil {
-		q = q.Where("created_at >= ?", t)
-	}
-	if t, err := time.Parse(time.RFC3339, req.Msg.GetEndAt()); err == nil {
-		q = q.Where("created_at <= ?", t)
-	}
-	switch req.Msg.GetSuccess() {
-	case 1:
-		q = q.Where("success = ?", true)
-	case 2:
-		q = q.Where("success = ?", false)
-	}
+	q := LoginLogsQuery(s.db, LoginLogFilter{
+		Keyword: req.Msg.GetKeyword(),
+		StartAt: req.Msg.GetStartAt(),
+		EndAt:   req.Msg.GetEndAt(),
+		Success: req.Msg.GetSuccess(),
+	})
 
-	var total int64
-	if err := q.Count(&total).Error; err != nil {
+	total, err := q.Count(ctx, "id")
+	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
-	var rows []model.LoginLog
-	if err := q.Order("id DESC").Limit(ps).Offset(offset).Find(&rows).Error; err != nil {
+	rows, err := q.Limit(ps).Offset(offset).Find(ctx)
+	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 

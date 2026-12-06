@@ -38,21 +38,8 @@ func NewUserService(db *gorm.DB, policy *auth.Policy, m *media.Media) *UserServi
 // ListUsers returns a page of users, optionally filtered by a keyword matched
 // against name or email. Both paths share the same pagination.
 func (s *UserService) ListUsers(ctx context.Context, req *connect.Request[zerxv1.ListUsersRequest]) (*connect.Response[zerxv1.ListUsersResponse], error) {
-	page := int(req.Msg.GetPage().GetPage())
-	if page < 1 {
-		page = 1
-	}
-	pageSize := int(req.Msg.GetPage().GetPageSize())
-	if pageSize < 1 || pageSize > maxPageSize {
-		pageSize = defaultPageSize
-	}
-
-	// Count strips ORDER BY, so the ordered chain is safe to share.
-	base := gorm.G[model.User](s.db).Order("id ASC")
-	if keyword := req.Msg.GetKeyword(); keyword != "" {
-		like := "%" + keyword + "%"
-		base = base.Where("name LIKE ? OR email LIKE ?", like, like)
-	}
+	_, pageSize, offset := normalizePage(req.Msg.GetPage().GetPage(), req.Msg.GetPage().GetPageSize())
+	base := UsersQuery(s.db, req.Msg.GetKeyword())
 
 	total, err := base.Count(ctx, "id")
 	if err != nil {
@@ -61,7 +48,7 @@ func (s *UserService) ListUsers(ctx context.Context, req *connect.Request[zerxv1
 
 	users, err := base.
 		Limit(pageSize).
-		Offset((page - 1) * pageSize).
+		Offset(offset).
 		Find(ctx)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
