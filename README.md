@@ -56,6 +56,8 @@ task dev:web       # 前端 Vite(:5173 代理到 :8080)
 
 用内置 CLI `zkit` 从本模板克隆并改名,一键生成独立可运行的新项目(改 Go module 路径、二进制名、Docker 镜像/卷名、前端包名、品牌显示名、默认库名、localStorage key 前缀)。
 
+新项目默认没有业务插件。可在新项目中运行 `task new-plugin -- <name>` 添加第一个插件。
+
 **两种用法:**
 
 ```bash

@@ -47,6 +47,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/zerx-lab/zkit/internal/plugin/installer"
 	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/module"
 )
@@ -179,10 +180,35 @@ func runNew(newModule, destDir, brand, db, from string, agent agentTarget) error
 		dbRe:      regexp.MustCompile(`\b` + regexp.QuoteMeta(oldDB) + `\b`),
 	}
 
+	names := templatePlugins(files.paths)
+	services := make(map[string]bool)
+	for _, file := range files.paths {
+		rel := filepath.ToSlash(file)
+		if path.Dir(rel) != "proto/zerx/v1" || !pluginAsset(rel, names) {
+			continue
+		}
+		proto, err := files.read(file)
+		if err != nil {
+			return fmt.Errorf("reading %s: %w", file, err)
+		}
+		for _, match := range protoService.FindAllSubmatch(proto, -1) {
+			services["zerx.v1."+string(match[1])] = true
+		}
+	}
 	for _, rel := range files.paths {
+		slash := filepath.ToSlash(rel)
+		if pluginAsset(slash, names) {
+			continue
+		}
 		data, readErr := files.read(rel)
 		if readErr != nil {
 			return fmt.Errorf("reading %s: %w", rel, readErr)
+		}
+		if len(services) > 0 && (slash == "gen/openapi/openapi.yaml" || slash == "internal/server/openapi.yaml") {
+			data, err = withoutPluginAPIs(data, services)
+			if err != nil {
+				return fmt.Errorf("filtering %s: %w", rel, err)
+			}
 		}
 		out := r.rewrite(rel, data)
 		dst := filepath.Join(destAbs, rel)
@@ -191,6 +217,12 @@ func runNew(newModule, destDir, brand, db, from string, agent agentTarget) error
 		}
 		if wErr := os.WriteFile(dst, out, 0o666); wErr != nil {
 			return fmt.Errorf("writing %s: %w", rel, wErr)
+		}
+	}
+
+	for name := range names {
+		if _, err := installer.Uninstall(destAbs, newModule, name); err != nil {
+			return fmt.Errorf("removing plugin %s from scaffold: %w", name, err)
 		}
 	}
 

@@ -175,6 +175,43 @@ func TestRunNewRejectsUnavailableAgentAssets(t *testing.T) {
 	}
 }
 
+func TestRunNewOmitsTemplatePlugins(t *testing.T) {
+	src := t.TempDir()
+	writeTemplateFile(t, src, "go.mod", "module example.com/template\n")
+	writeTemplateFile(t, src, "internal/plugins/all.go", `package plugins
+import (
+	"example.com/template/internal/plugin"
+	"example.com/template/internal/plugin/impl/shop"
+	// plugin-import-anchor
+)
+var _ = plugin.All
+func Register() {
+	plugin.Register(shop.New())
+	// plugin-register-anchor
+}
+`)
+	assets := []string{
+		"internal/plugin/impl/shop/plugin.go", "web/src/plugin-components/shop/Landing.tsx",
+		"gen/go/zerx/v1/shop.pb.go", "gen/go/zerx/v1/zerxv1connect/shop.connect.go",
+		"web/src/gen/zerx/v1/shop_pb.ts", "web/src/gen/zerx/v1/shop-ShopProductService_connectquery.ts",
+	}
+	for _, file := range assets {
+		writeTemplateFile(t, src, file, "")
+	}
+	writeTemplateFile(t, src, "proto/zerx/v1/shop.proto", "service ShopProductService {}\n")
+	dest := t.TempDir()
+	if err := runNew("example.com/generated", dest, "", "", src, agentNone); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range append(assets, "proto/zerx/v1/shop.proto") {
+		assertPathExists(t, dest, file, false)
+	}
+	registry, err := os.ReadFile(filepath.Join(dest, "internal/plugins/all.go"))
+	if err != nil || bytes.Contains(registry, []byte("shop")) {
+		t.Fatalf("unexpected registry: %s (%v)", registry, err)
+	}
+}
+
 func filesAt(files []string, indexes ...int) []string {
 	selected := make([]string, 0, len(indexes))
 	for _, index := range indexes {
