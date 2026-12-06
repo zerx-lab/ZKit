@@ -5,16 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
+	"maps"
 	"os/exec"
-	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
 
 	"connectrpc.com/connect"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	zerxv1 "github.com/zerx-lab/zkit/gen/go/zerx/v1"
 	"github.com/zerx-lab/zkit/gen/go/zerx/v1/zerxv1connect"
 	"github.com/zerx-lab/zkit/internal/audit"
+	"github.com/zerx-lab/zkit/internal/casbin"
 	"github.com/zerx-lab/zkit/internal/model"
 	"github.com/zerx-lab/zkit/internal/plugin"
 	"github.com/zerx-lab/zkit/internal/plugin/installer"
@@ -35,6 +39,10 @@ type PluginService struct {
 	projectRoot   string // repo root to write into
 	module        string // Go module path (for all.go import lines)
 	devGen        bool   // run `task gen` after install/uninstall (dev only)
+	plugins       []plugin.Plugin
+
+	mu             sync.RWMutex // serializes lifecycle changes and protects pendingRemoval
+	pendingRemoval map[string]bool
 }
 
 var _ zerxv1connect.PluginServiceHandler = (*PluginService)(nil)
@@ -43,20 +51,23 @@ var _ zerxv1connect.PluginServiceHandler = (*PluginService)(nil)
 // devGen configure install/uninstall; a zero PluginConfig disables uploads.
 func NewPluginService(state *plugin.State, db *gorm.DB, logger *slog.Logger, uploadAllowed bool, projectRoot, module string, devGen bool) *PluginService {
 	return &PluginService{
-		state:         state,
-		db:            db,
-		logger:        logger,
-		uploadAllowed: uploadAllowed,
-		projectRoot:   projectRoot,
-		module:        module,
-		devGen:        devGen,
+		state:          state,
+		db:             db,
+		logger:         logger,
+		uploadAllowed:  uploadAllowed,
+		projectRoot:    projectRoot,
+		module:         module,
+		devGen:         devGen,
+		plugins:        plugin.All(),
+		pendingRemoval: make(map[string]bool),
 	}
 }
 
 func (s *PluginService) ListPlugins(_ context.Context, _ *connect.Request[zerxv1.ListPluginsRequest]) (*connect.Response[zerxv1.ListPluginsResponse], error) {
-	plugins := plugin.All()
-	out := make([]*zerxv1.PluginInfo, 0, len(plugins))
-	for _, p := range plugins {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]*zerxv1.PluginInfo, 0, len(s.plugins))
+	for _, p := range s.plugins {
 		out = append(out, s.toInfo(p))
 	}
 	return connect.NewResponse(&zerxv1.ListPluginsResponse{Plugins: out, UploadAllowed: s.uploadAllowed}), nil
@@ -74,7 +85,7 @@ func (s *PluginService) ListPublicPages(_ context.Context, _ *connect.Request[ze
 	return connect.NewResponse(&zerxv1.ListPublicPagesResponse{Pages: out}), nil
 }
 
-// toInfo builds the admin-facing PluginInfo with full detail (menus + pages).
+// toInfo builds the admin-facing PluginInfo while the caller holds s.mu.
 func (s *PluginService) toInfo(p plugin.Plugin) *zerxv1.PluginInfo {
 	jobs := make([]string, 0, len(p.JobHandlers()))
 	for k := range p.JobHandlers() {
@@ -96,11 +107,11 @@ func (s *PluginService) toInfo(p plugin.Plugin) *zerxv1.PluginInfo {
 	return &zerxv1.PluginInfo{
 		Name:           p.Name(),
 		Enabled:        s.state.IsEnabled(p.Name()),
-		PendingRemoval: s.sourceMissing(p.Name()),
+		PendingRemoval: s.pendingRemoval[p.Name()],
 		Services:       p.Services(),
 		Tables:         p.TableNames(),
 		MigrationCount: int32(len(p.Migrations())),
-		MenuCount:      int32(countMenuNodes(p.SeedMenus())),
+		MenuCount:      int32(len(menus)),
 		JobHandlers:    jobs,
 		Menus:          menus,
 		PublicPages:    pages,
@@ -108,16 +119,15 @@ func (s *PluginService) toInfo(p plugin.Plugin) *zerxv1.PluginInfo {
 }
 
 func (s *PluginService) SetPluginEnabled(ctx context.Context, req *connect.Request[zerxv1.SetPluginEnabledRequest]) (*connect.Response[zerxv1.PluginInfo], error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	name := req.Msg.GetName()
-	var target plugin.Plugin
-	for _, p := range plugin.All() {
-		if p.Name() == name {
-			target = p
-			break
-		}
+	target, err := s.registeredPlugin(name)
+	if err != nil {
+		return nil, err
 	}
-	if target == nil {
-		return nil, connect.NewError(connect.CodeNotFound, errors.New("unknown plugin: "+name))
+	if s.pendingRemoval[name] {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("plugin is pending removal: "+name))
 	}
 
 	if err := s.state.SetEnabled(ctx, name, req.Msg.GetEnabled()); err != nil {
@@ -135,10 +145,13 @@ func (s *PluginService) InstallPlugin(ctx context.Context, req *connect.Request[
 	if !s.uploadAllowed {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("plugin upload is disabled (set PLUGIN_UPLOAD_ENABLED=true to allow)"))
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	res, err := installer.Install(req.Msg.GetPackage(), s.projectRoot, s.module)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
+	delete(s.pendingRemoval, res.Name)
 	// Record audit BEFORE kicking off gen: the async gen may trigger an air
 	// rebuild that restarts this process.
 	audit.Record(ctx, auditJSON(map[string]any{"after": map[string]any{"installed": res.Name}}))
@@ -156,34 +169,43 @@ func (s *PluginService) UninstallPlugin(ctx context.Context, req *connect.Reques
 	if !s.uploadAllowed {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("plugin upload is disabled (set PLUGIN_UPLOAD_ENABLED=true to allow)"))
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	name := req.Msg.GetName()
-	// Purge data (tables/apis/casbin/jobs/migrations/plugin_states) BEFORE
-	// removing source, while we can still introspect; menus self-prune on restart.
-	// A partial purge does NOT abort the uninstall: the source removal and
-	// all.go rewrite still run (teardown is best-effort and the failing steps
-	// are already logged), but the RPC then reports the incomplete purge so the
-	// admin knows to finish cleanup by hand (<name>_teardown.sql).
-	var purgeErr error
-	if req.Msg.GetPurgeData() {
-		purgeErr = s.teardownData(ctx, name)
+	target, err := s.registeredPlugin(name)
+	if err != nil {
+		return nil, err
 	}
+
+	// Source removal is idempotent, so a failed delete or purge can be retried
+	// with the same declarations from the current binary.
 	if _, err := installer.Uninstall(s.projectRoot, s.module, name); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+	if req.Msg.GetPurgeData() {
+		if err := s.teardownData(ctx, target); err != nil {
+			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("purge plugin %q: %w", name, err))
+		}
+	}
+	s.pendingRemoval[name] = true
 	audit.Record(ctx, auditJSON(map[string]any{"after": map[string]any{
-		"uninstalled":      name,
-		"purged":           req.Msg.GetPurgeData(),
-		"purge_incomplete": purgeErr != nil,
+		"uninstalled": name,
+		"purged":      req.Msg.GetPurgeData(),
 	}}))
 	s.maybeGen()
-	if purgeErr != nil {
-		s.logger.Error("plugin uninstalled but data purge incomplete", "name", name, "err", purgeErr)
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("plugin uninstalled but data purge incomplete: %w", purgeErr))
-	}
 	return connect.NewResponse(&zerxv1.UninstallPluginResponse{
 		PendingRestart: true,
 		Message:        pendingCode(s.devGen),
 	}), nil
+}
+
+func (s *PluginService) registeredPlugin(name string) (plugin.Plugin, error) {
+	for _, p := range s.plugins {
+		if p.Name() == name {
+			return p, nil
+		}
+	}
+	return nil, connect.NewError(connect.CodeNotFound, errors.New("unknown plugin: "+name))
 }
 
 // maybeGen runs `task gen` after a source change in dev so air rebuilds with
@@ -217,109 +239,130 @@ func pendingCode(devGen bool) string {
 	return "prod"
 }
 
-// teardownData removes a plugin's persisted residue. It runs BEFORE the source
-// is removed, so the plugin is still in plugin.All() and we can DROP its actual
-// declared tables. Uses GORM model deletes (per-dialect identifier quoting, so
-// the reserved `procedure` column is safe) and ESCAPE '!' (not special in
-// pg/mysql/sqlite string literals, unlike backslash on MySQL). Best-effort: a
-// failing step is logged and the remaining steps still run, but every failure
-// is collected and returned joined so the caller can surface an incomplete
-// purge instead of silently reporting success.
-func (s *PluginService) teardownData(ctx context.Context, name string) error {
-	db := s.db.WithContext(ctx)
-	groupName := "plg_" + name
-	menuLike := "plg!_" + name + "!_%"
-	jobLike := name + "!_%"
-	procLike := "/zerx.v1." + pascalCaseSvc(name) + "%"
-	migLike := "plg!_" + name + "!_%"
-
-	var errs []error
-	log := func(step string, err error) {
-		if err != nil {
-			s.logger.Warn("plugin teardown step failed", "name", name, "step", step, "err", err)
-			errs = append(errs, fmt.Errorf("%s: %w", step, err))
+// teardownData uses published declarations as ownership keys. Prefixes overlap
+// for legal plugin names such as shop and shop_tools.
+func (s *PluginService) teardownData(ctx context.Context, p plugin.Plugin) error {
+	tables := p.TableNames()
+	isMySQL := s.db.Name() == "mysql"
+	// MySQL DROP TABLE implicitly commits. Keep it outside the policy transaction
+	// and leave the migration ledger intact until all tables have been dropped.
+	if isMySQL {
+		if err := dropPluginTables(s.db.WithContext(ctx), tables); err != nil {
+			return err
 		}
 	}
-
-	// 0. DROP the plugin's own data tables (registry still intact at this point),
-	// so a same-name reinstall starts clean rather than resurfacing old rows.
-	for _, p := range plugin.All() {
-		if p.Name() != name {
-			continue
+	return casbin.UpdatePolicies(ctx, s.db, func(tx *gorm.DB) error {
+		if !isMySQL {
+			if err := dropPluginTables(tx, tables); err != nil {
+				return err
+			}
 		}
-		for _, tbl := range p.TableNames() {
-			log("drop "+tbl, db.Migrator().DropTable(tbl))
+		if err := deletePluginMenus(tx, p.SeedMenus()); err != nil {
+			return err
 		}
-	}
-
-	// 1. Menus + grants (child rows first), via GORM subqueries. Unscoped() forces
-	// HARD deletes: soft-deleted (deleted_at) rows would otherwise persist and
-	// collide with a same-name reinstall on the menu Name unique index.
-	menuIDs := db.Unscoped().Model(&model.Menu{}).Select("id").Where("name = ? OR name LIKE ? ESCAPE '!'", groupName, menuLike)
-	btnIDs := db.Unscoped().Model(&model.MenuButton{}).Select("id").Where("menu_id IN (?)", menuIDs)
-	log("role_buttons", db.Unscoped().Where("button_id IN (?)", btnIDs).Delete(&model.RoleButton{}).Error)
-	log("menu_buttons", db.Unscoped().Where("menu_id IN (?)", menuIDs).Delete(&model.MenuButton{}).Error)
-	log("role_menus", db.Unscoped().Where("menu_id IN (?)", menuIDs).Delete(&model.RoleMenu{}).Error)
-	log("menus", db.Unscoped().Where("name = ? OR name LIKE ? ESCAPE '!'", groupName, menuLike).Delete(&model.Menu{}).Error)
-
-	// 2. Scheduled jobs + executions.
-	jobIDs := db.Unscoped().Model(&model.ScheduledJob{}).Select("id").Where("handler LIKE ? ESCAPE '!'", jobLike)
-	log("job_executions", db.Unscoped().Where("job_id IN (?)", jobIDs).Delete(&model.JobExecution{}).Error)
-	log("scheduled_jobs", db.Unscoped().Where("handler LIKE ? ESCAPE '!'", jobLike).Delete(&model.ScheduledJob{}).Error)
-
-	// 3. API catalog (model delete quotes the reserved `procedure` column).
-	log("apis", db.Unscoped().Where("procedure LIKE ?", procLike).Delete(&model.API{}).Error)
-
-	// 4. Casbin policies for the plugin's procedures.
-	log("casbin_rule", db.Exec("DELETE FROM casbin_rule WHERE v1 LIKE ?", procLike).Error)
-
-	// 5. Migration ledger (after dropping tables, so reinstall recreates them).
-	log("migrations", db.Exec("DELETE FROM migrations WHERE id LIKE ? ESCAPE '!'", migLike).Error)
-
-	// 6. Runtime enable/disable state.
-	log("plugin_states", db.Where("name = ?", name).Delete(&model.PluginState{}).Error)
-	return errors.Join(errs...)
+		if err := deletePluginJobs(tx, p.JobHandlers()); err != nil {
+			return err
+		}
+		if services := p.Services(); len(services) > 0 {
+			if err := deletePluginAPIs(tx, services); err != nil {
+				return err
+			}
+			if err := casbin.RemoveServices(tx, services); err != nil {
+				return err
+			}
+		}
+		if migrations := p.Migrations(); len(migrations) > 0 {
+			ids := make([]string, 0, len(migrations))
+			for _, m := range migrations {
+				ids = append(ids, m.ID)
+			}
+			if err := pluginKeys(tx.Table("migrations"), "id", ids).Delete(nil).Error; err != nil {
+				return fmt.Errorf("delete migrations: %w", err)
+			}
+		}
+		return pluginKeys(tx, "name", []string{p.Name()}).Delete(&model.PluginState{}).Error
+	})
 }
 
-// pascalCaseSvc converts a plugin name to its service PascalCase prefix
-// ("shop" -> "Shop"), matching the validate.go service-naming rule.
-func pascalCaseSvc(name string) string {
-	var b []rune
-	upper := true
-	for _, r := range name {
-		if r == '_' {
-			upper = true
-			continue
+func dropPluginTables(db *gorm.DB, tables []string) error {
+	// The declarations normally follow migration order. Drop dependents first.
+	// Avoid GORM's dialect-specific CASCADE or disabling foreign-key checks.
+	for i := len(tables) - 1; i >= 0; i-- {
+		if err := db.Exec("DROP TABLE IF EXISTS ?", clause.Table{Name: tables[i]}).Error; err != nil {
+			return fmt.Errorf("drop table %s: %w", tables[i], err)
 		}
-		if upper && r >= 'a' && r <= 'z' {
-			r -= 32
-		}
-		upper = false
-		b = append(b, r)
 	}
-	return string(b)
+	return nil
 }
 
-// sourceMissing reports whether a compiled-in plugin's source directory is gone
-// from disk (i.e. it was uninstalled and awaits a rebuild/restart to actually
-// disappear from the running binary). projectRoot empty => never report pending.
-func (s *PluginService) sourceMissing(name string) bool {
-	if s.projectRoot == "" {
-		return false
+func deletePluginMenus(tx *gorm.DB, nodes []plugin.MenuNode) error {
+	if len(nodes) == 0 {
+		return nil
 	}
-	implDir := filepath.Join(s.projectRoot, "internal", "plugin", "impl", name)
-	if _, err := os.Stat(implDir); err != nil {
-		return os.IsNotExist(err)
+	var names []string
+	var collect func([]plugin.MenuNode)
+	collect = func(nodes []plugin.MenuNode) {
+		for _, node := range nodes {
+			names = append(names, node.Name)
+			collect(node.Children)
+		}
 	}
-	return false
+	collect(nodes)
+	menuIDs := pluginKeys(tx.Unscoped().Model(&model.Menu{}).Select("id"), "name", names)
+	buttonIDs := tx.Unscoped().Model(&model.MenuButton{}).Select("id").Where("menu_id IN (?)", menuIDs)
+	if err := tx.Where("button_id IN (?)", buttonIDs).Delete(&model.RoleButton{}).Error; err != nil {
+		return fmt.Errorf("delete role buttons: %w", err)
+	}
+	if err := tx.Unscoped().Where("menu_id IN (?)", menuIDs).Delete(&model.MenuButton{}).Error; err != nil {
+		return fmt.Errorf("delete menu buttons: %w", err)
+	}
+	if err := tx.Where("menu_id IN (?)", menuIDs).Delete(&model.RoleMenu{}).Error; err != nil {
+		return fmt.Errorf("delete role menus: %w", err)
+	}
+	return pluginKeys(tx.Unscoped(), "name", names).Delete(&model.Menu{}).Error
 }
 
-// countMenuNodes counts all nodes in a plugin menu subtree (incl. children).
-func countMenuNodes(nodes []plugin.MenuNode) int {
-	n := 0
-	for i := range nodes {
-		n++
-		n += countMenuNodes(nodes[i].Children)
+func deletePluginJobs(tx *gorm.DB, handlers map[string]plugin.JobHandler) error {
+	if len(handlers) == 0 {
+		return nil
 	}
-	return n
+	keys := slices.Collect(maps.Keys(handlers))
+	jobIDs := pluginKeys(tx.Unscoped().Model(&model.ScheduledJob{}).Select("id"), "handler", keys)
+	if err := tx.Where("job_id IN (?)", jobIDs).Delete(&model.JobExecution{}).Error; err != nil {
+		return fmt.Errorf("delete job executions: %w", err)
+	}
+	return pluginKeys(tx.Unscoped(), "handler", keys).Delete(&model.ScheduledJob{}).Error
 }
+
+func deletePluginAPIs(tx *gorm.DB, services []string) error {
+	var rows []struct {
+		ID        uint64
+		Procedure string
+	}
+	if err := tx.Unscoped().Model(&model.API{}).Select("id", "procedure").Find(&rows).Error; err != nil {
+		return fmt.Errorf("list API catalog: %w", err)
+	}
+	var ids []uint64
+	for _, row := range rows {
+		path, valid := strings.CutPrefix(row.Procedure, "/")
+		service, _, hasMethod := strings.Cut(path, "/")
+		if valid && hasMethod && slices.Contains(services, service) {
+			ids = append(ids, row.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	return tx.Unscoped().Delete(&model.API{}, ids).Error
+}
+
+// pluginKeys uses case-sensitive equality, including on MySQL installations
+// whose default collation would match different declared resource names.
+func pluginKeys(db *gorm.DB, column string, keys []string) *gorm.DB {
+	col := clause.Column{Name: column}
+	if db.Name() == "mysql" {
+		return db.Where("CAST(? AS BINARY) IN ?", col, keys)
+	}
+	return db.Where("? IN ?", col, keys)
+}
+

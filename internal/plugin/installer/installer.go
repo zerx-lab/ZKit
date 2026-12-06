@@ -16,6 +16,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -143,8 +144,8 @@ func Install(zipBytes []byte, root, module string) (Result, error) {
 	return Result{Name: name}, nil
 }
 
-// Uninstall removes a plugin's source files and its all.go lines. Returns the
-// teardown SQL (caller runs it if purging data).
+// Uninstall removes a plugin's source files and its all.go lines. Repeating
+// it after a partial removal retries the remaining paths.
 func Uninstall(root, module, name string) (Result, error) {
 	if !validName(name) {
 		return Result{}, fmt.Errorf("invalid plugin name %q", name)
@@ -190,7 +191,9 @@ func removePath(p string) error {
 		if err = os.RemoveAll(p); err == nil {
 			return nil
 		}
-		time.Sleep(200 * time.Millisecond)
+		if i < 9 {
+			time.Sleep(200 * time.Millisecond)
+		}
 	}
 	// Last resort: if the tree is gone except for empty dirs we could not unlink
 	// (a locked-but-emptied directory), treat it as success \u2014 no source remains.
@@ -204,7 +207,7 @@ func removePath(p string) error {
 // no files (only empty subdirectories). Used to accept a locked-but-emptied
 // directory as a successful removal.
 func onlyEmptyDirs(p string) bool {
-	info, err := os.Stat(p)
+	info, err := os.Lstat(p)
 	if os.IsNotExist(err) {
 		return true
 	}
@@ -212,16 +215,17 @@ func onlyEmptyDirs(p string) bool {
 		return false
 	}
 	empty := true
-	_ = filepath.WalkDir(p, func(_ string, d os.DirEntry, err error) error {
+	err = filepath.WalkDir(p, func(_ string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if !d.IsDir() {
 			empty = false
+			return fs.SkipAll
 		}
 		return nil
 	})
-	return empty
+	return err == nil && empty
 }
 
 // readPackage validates the manifest + entries and returns the name and a map of
@@ -355,10 +359,14 @@ func patchAllRemove(path, name, module string) error {
 	if err != nil {
 		return err
 	}
+	src := string(b)
+	if !strings.Contains(src, importAnchor) || !strings.Contains(src, registerAnchor) {
+		return fmt.Errorf("all.go is missing the anchor comments")
+	}
 	importToken := fmt.Sprintf("%s/internal/plugin/impl/%s\"", module, name)
 	registerToken := fmt.Sprintf("plugin.Register(%s.New())", name)
 	var kept []string
-	for _, line := range strings.SplitAfter(string(b), "\n") {
+	for _, line := range strings.SplitAfter(src, "\n") {
 		// Never drop the anchor-bearing line even if it also matches.
 		if strings.Contains(line, importAnchor) || strings.Contains(line, registerAnchor) {
 			kept = append(kept, line)
@@ -369,7 +377,12 @@ func patchAllRemove(path, name, module string) error {
 		}
 		kept = append(kept, line)
 	}
-	return writeAllGo(path, strings.Join(kept, ""))
+	next := strings.Join(kept, "")
+	if next == src {
+		_, err := parser.ParseFile(token.NewFileSet(), "all.go", src, parser.AllErrors)
+		return err
+	}
+	return writeAllGo(path, next)
 }
 
 func insertBeforeAnchor(src, anchor, line string) string {
