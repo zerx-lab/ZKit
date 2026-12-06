@@ -155,6 +155,57 @@ func TestRunNewAppliesAgentFilter(t *testing.T) {
 	}
 }
 
+func TestFilterDestOmitsProjectMemory(t *testing.T) {
+	srcRoot := filepath.Join(t.TempDir(), "src")
+	destAbs := filepath.Join(t.TempDir(), "dest")
+	var files []string
+	for _, rel := range []string{
+		"AGENTS.md",
+		".agents/memory/MEMORY.md",
+		".agents/memory/foo.md",
+		".agents/memoryx/a.md",
+		".agents/skills/zerx-memory/SKILL.md",
+	} {
+		files = append(files, filepath.FromSlash(rel))
+	}
+	got := filterDest(srcRoot, destAbs, files)
+	want := []string{
+		"AGENTS.md",
+		filepath.FromSlash(".agents/memoryx/a.md"),
+		filepath.FromSlash(".agents/skills/zerx-memory/SKILL.md"),
+	}
+	if len(got) != len(want) {
+		t.Fatalf("filterDest = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("filterDest = %v, want %v", got, want)
+		}
+	}
+}
+
+func TestRunNewOmitsProjectMemory(t *testing.T) {
+	src := t.TempDir()
+	writeTemplateFile(t, src, "go.mod", "module example.com/template\n\ngo 1.26\n")
+	for _, rel := range []string{
+		"AGENTS.md",
+		".agents/memory/MEMORY.md",
+		".agents/memory/foo.md",
+		".agents/skills/zerx-memory/SKILL.md",
+	} {
+		writeTemplateFile(t, src, rel, rel)
+	}
+
+	dest := filepath.Join(t.TempDir(), "generated")
+	if err := runNew("example.com/generated", dest, "", "", src, agentAll, io.Discard); err != nil {
+		t.Fatalf("runNew: %v", err)
+	}
+	assertPathExists(t, dest, "AGENTS.md", true)
+	assertPathExists(t, dest, ".agents/skills/zerx-memory/SKILL.md", true)
+	assertPathExists(t, dest, ".agents/memory/MEMORY.md", false)
+	assertPathExists(t, dest, ".agents/memory/foo.md", false)
+}
+
 func TestRunNewRejectsUnavailableAgentAssets(t *testing.T) {
 	src := t.TempDir()
 	writeTemplateFile(t, src, "go.mod", "module example.com/template\n\ngo 1.26\n")

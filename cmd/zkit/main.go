@@ -384,7 +384,7 @@ func filterDest(srcRoot, destAbs string, files []string) []string {
 	var kept []string
 	for _, rel := range files {
 		abs := filepath.Join(srcRoot, rel)
-		if within(destAbs, abs) || isSecretEnv(filepath.Base(rel)) {
+		if within(destAbs, abs) || isSecretEnv(filepath.Base(rel)) || isProjectMemory(rel) {
 			continue
 		}
 		kept = append(kept, rel)
@@ -482,7 +482,7 @@ func keepAgentAsset(rel string, target agentTarget) bool {
 
 var walkExclude = []string{
 	".git", ".bin", "bin", "tmp", "data", "web/node_modules", "web/dist",
-	"internal/web/dist", ".deps-snapshot", "web/.tanstack/tmp",
+	"internal/web/dist", ".deps-snapshot", "web/.tanstack/tmp", projectMemoryDir,
 }
 
 func walkFiles(srcRoot, destAbs string) ([]string, error) {
@@ -533,6 +533,15 @@ func walkFiles(srcRoot, destAbs string) ([]string, error) {
 // isSecretEnv applies to both the git index and the directory walk.
 func isSecretEnv(base string) bool {
 	return base == ".env" || (strings.HasPrefix(base, ".env.") && !strings.HasSuffix(base, ".example"))
+}
+
+const projectMemoryDir = ".agents/memory"
+
+// isProjectMemory reports whether rel lies in .agents/memory, the template
+// repo's own agent memory; derived projects start with an empty store.
+func isProjectMemory(rel string) bool {
+	slash := filepath.ToSlash(rel)
+	return slash == projectMemoryDir || strings.HasPrefix(slash, projectMemoryDir+"/")
 }
 
 // within reports whether target is parent or equal to target's path.
