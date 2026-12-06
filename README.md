@@ -23,7 +23,7 @@ Go · connectRPC · GORM ·  React 19 · TanStack · Tailwind v4
 - **类型安全全链路** — 后端 GORM 泛型 API + CLI 代码生成;前端 connect-query + Zod 4。
 - **开箱认证授权** — JWT(会话级 jti)+ 最小 RBAC;授权由 Casbin 拦截器统一裁决,handler 零侵入。
 - **无默认账号** — 首位注册用户自动成为管理员,安全合规。
-- **完善后台 UI** — 侧边栏布局、暗/亮主题、中英(zh/en)i18n、表格 / 表单 / 仪表盘。
+- **后台工作台** — 桌面可收起侧栏，手机使用抽屉导航。顶栏可切换明暗模式和主题色（默认 Ant Design 蓝 `#1677FF`）。个人中心与网站设置按任务分栏，支持中英切换。
 - **多数据源** — PostgreSQL / MySQL / SQLite(纯 Go 驱动,无 CGO)。
 - **质量门禁** — nilaway 空指针分析、govet nilness、golangci-lint、严格 TypeScript。
 - **一键化** — Taskfile 收敛全部开发 / 构建 / 部署命令。
