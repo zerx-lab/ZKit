@@ -37,12 +37,12 @@ type MenuButton struct {
 
 // RoleMenu associates a role (by code) with a visible menu.
 type RoleMenu struct {
-	RoleCode string `gorm:"primaryKey"`
+	RoleCode string `gorm:"size:766;primaryKey"`
 	MenuID   uint64 `gorm:"primaryKey"`
 }
 
 // RoleButton associates a role (by code) with a granted button.
 type RoleButton struct {
-	RoleCode string `gorm:"primaryKey"`
+	RoleCode string `gorm:"size:766;primaryKey"`
 	ButtonID uint64 `gorm:"primaryKey"`
 }

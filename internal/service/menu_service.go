@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 
 	"connectrpc.com/connect"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	zerxv1 "github.com/zerx-lab/zkit/gen/go/zerx/v1"
 	"github.com/zerx-lab/zkit/gen/go/zerx/v1/zerxv1connect"
@@ -53,6 +55,60 @@ func (s *MenuService) ListMenus(ctx context.Context, _ *connect.Request[zerxv1.L
 	return connect.NewResponse(&zerxv1.ListMenusResponse{Menus: buildMenuTree(menus, buttons, 0)}), nil
 }
 
+var (
+	errMenuParentMissing = errors.New("parent menu not found")
+	errMenuParentCycle   = errors.New("parent menu would create a cycle")
+	errMenuHasChildren   = errors.New("menu has children")
+)
+
+func menuWriteError(err error) error {
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		return connect.NewError(connect.CodeNotFound, errors.New("menu not found"))
+	case errors.Is(err, errMenuParentMissing):
+		return connect.NewError(connect.CodeNotFound, err)
+	case errors.Is(err, errMenuParentCycle):
+		return connect.NewError(connect.CodeInvalidArgument, err)
+	case errors.Is(err, errMenuHasChildren):
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+	default:
+		return connect.NewError(connect.CodeInternal, err)
+	}
+}
+
+func (s *MenuService) menuWriteTransaction(ctx context.Context, write func(*gorm.DB) error) error {
+	db := s.db.WithContext(ctx)
+	if db.Name() == "postgres" {
+		// Delete must see children committed while it was waiting for the menu lock.
+		return db.Transaction(write, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	}
+	return db.Transaction(write)
+}
+
+func menuForUpdate(tx *gorm.DB, id uint64) gorm.ChainInterface[model.Menu] {
+	return gorm.G[model.Menu](tx, clause.Locking{Strength: clause.LockingStrengthUpdate}).Where("id = ?", id)
+}
+
+// Lock each ancestor so concurrent moves and deletes cannot change the validated path.
+func validateMenuParent(ctx context.Context, tx *gorm.DB, id, parentID uint64) error {
+	seen := map[uint64]struct{}{id: {}}
+	for parentID != 0 {
+		if _, ok := seen[parentID]; ok {
+			return errMenuParentCycle
+		}
+		seen[parentID] = struct{}{}
+		parent, err := menuForUpdate(tx, parentID).Select("parent_id").Take(ctx)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errMenuParentMissing
+		}
+		if err != nil {
+			return err
+		}
+		parentID = parent.ParentID
+	}
+	return nil
+}
+
 func (s *MenuService) CreateMenu(ctx context.Context, req *connect.Request[zerxv1.CreateMenuRequest]) (*connect.Response[zerxv1.Menu], error) {
 	m := model.Menu{
 		ParentID:  req.Msg.GetParentId(),
@@ -64,8 +120,13 @@ func (s *MenuService) CreateMenu(ctx context.Context, req *connect.Request[zerxv
 		Sort:      int(req.Msg.GetSort()),
 		Hidden:    req.Msg.GetHidden(),
 	}
-	if err := gorm.G[model.Menu](s.db).Create(ctx, &m); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+	if err := s.menuWriteTransaction(ctx, func(tx *gorm.DB) error {
+		if err := validateMenuParent(ctx, tx, 0, m.ParentID); err != nil {
+			return err
+		}
+		return gorm.G[model.Menu](tx).Create(ctx, &m)
+	}); err != nil {
+		return nil, menuWriteError(err)
 	}
 
 	audit.Record(ctx, auditJSON(map[string]any{"after": map[string]any{"id": m.ID, "parent_id": m.ParentID, "path": m.Path, "name": m.Name, "title": m.Title}}))
@@ -73,17 +134,9 @@ func (s *MenuService) CreateMenu(ctx context.Context, req *connect.Request[zerxv
 }
 
 func (s *MenuService) UpdateMenu(ctx context.Context, req *connect.Request[zerxv1.UpdateMenuRequest]) (*connect.Response[zerxv1.Menu], error) {
-	id := req.Msg.GetId()
-	old, err := gorm.G[model.Menu](s.db).Where("id = ?", id).First(ctx)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, connect.NewError(connect.CodeNotFound, errors.New("menu not found"))
-		}
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
+	id, parentID := req.Msg.GetId(), req.Msg.GetParentId()
 	updates := map[string]any{
-		"parent_id": req.Msg.GetParentId(),
+		"parent_id": parentID,
 		"path":      req.Msg.GetPath(),
 		"name":      req.Msg.GetName(),
 		"component": req.Msg.GetComponent(),
@@ -92,13 +145,23 @@ func (s *MenuService) UpdateMenu(ctx context.Context, req *connect.Request[zerxv
 		"sort":      int(req.Msg.GetSort()),
 		"hidden":    req.Msg.GetHidden(),
 	}
-	if err := s.db.WithContext(ctx).Model(&model.Menu{}).Where("id = ?", id).Updates(updates).Error; err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
-	m, err := gorm.G[model.Menu](s.db).Where("id = ?", id).First(ctx)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+	var old, m model.Menu
+	if err := s.menuWriteTransaction(ctx, func(tx *gorm.DB) error {
+		var err error
+		old, err = menuForUpdate(tx, id).Take(ctx)
+		if err != nil {
+			return err
+		}
+		if err := validateMenuParent(ctx, tx, id, parentID); err != nil {
+			return err
+		}
+		if err := tx.Model(&model.Menu{}).Where("id = ?", id).Updates(updates).Error; err != nil {
+			return err
+		}
+		m, err = gorm.G[model.Menu](tx).Where("id = ?", id).Take(ctx)
+		return err
+	}); err != nil {
+		return nil, menuWriteError(err)
 	}
 
 	audit.Record(ctx, auditJSON(map[string]any{"before": map[string]any{"id": old.ID, "parent_id": old.ParentID, "path": old.Path, "name": old.Name, "title": old.Title}, "after": map[string]any{"id": m.ID, "parent_id": m.ParentID, "path": m.Path, "name": m.Name, "title": m.Title}}))
@@ -107,42 +170,29 @@ func (s *MenuService) UpdateMenu(ctx context.Context, req *connect.Request[zerxv
 
 func (s *MenuService) DeleteMenu(ctx context.Context, req *connect.Request[zerxv1.DeleteMenuRequest]) (*connect.Response[zerxv1.DeleteMenuResponse], error) {
 	id := req.Msg.GetId()
-	old, err := gorm.G[model.Menu](s.db).Where("id = ?", id).First(ctx)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, connect.NewError(connect.CodeNotFound, errors.New("menu not found"))
+	var old model.Menu
+	if err := s.menuWriteTransaction(ctx, func(tx *gorm.DB) error {
+		var err error
+		old, err = menuForUpdate(tx, id).Take(ctx)
+		if err != nil {
+			return err
 		}
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	children, err := gorm.G[model.Menu](s.db).Where("parent_id = ?", id).Count(ctx, "id")
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	if children > 0 {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("menu has children"))
-	}
-	txErr := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		children, err := gorm.G[model.Menu](tx).Where("parent_id = ?", id).Count(ctx, "id")
+		if err != nil {
+			return err
+		}
+		if children > 0 {
+			return errMenuHasChildren
+		}
 		if err := tx.Where("menu_id = ?", id).Delete(&model.MenuButton{}).Error; err != nil {
 			return err
 		}
 		if err := tx.Where("menu_id = ?", id).Delete(&model.RoleMenu{}).Error; err != nil {
 			return err
 		}
-		res := tx.Where("id = ?", id).Delete(&model.Menu{})
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected == 0 {
-			return gorm.ErrRecordNotFound
-		}
-
-		return nil
-	})
-	if errors.Is(txErr, gorm.ErrRecordNotFound) {
-		return nil, connect.NewError(connect.CodeNotFound, errors.New("menu not found"))
-	}
-	if txErr != nil {
-		return nil, connect.NewError(connect.CodeInternal, txErr)
+		return tx.Where("id = ?", id).Delete(&model.Menu{}).Error
+	}); err != nil {
+		return nil, menuWriteError(err)
 	}
 
 	audit.Record(ctx, auditJSON(map[string]any{"before": map[string]any{"id": old.ID, "name": old.Name, "path": old.Path, "title": old.Title}}))
