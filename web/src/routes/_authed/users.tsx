@@ -147,13 +147,16 @@ function UsersPage() {
   const [keywordInput, setKeywordInput] = useState("");
   const [keyword, setKeyword] = useState("");
 
-  const { data, isPending } = useQuery(listUsers, {
+  const { data, isPending, isSuccess, isFetching } = useQuery(listUsers, {
     page: { page, pageSize },
     keyword,
   });
 
   const users = data?.users ?? [];
   const total = data ? Number(data.total) : 0;
+  const lastPage = Math.max(1, Math.ceil(total / pageSize));
+  // Cached results for an out-of-range page may predate a mutation or filter change.
+  if (isSuccess && !isFetching && page > lastPage) setPage(lastPage);
 
   const { data: rolesData } = useQuery(listRoles);
   const roleNames = useMemo(() => {
@@ -271,7 +274,7 @@ function UsersPage() {
             </TableRow>
           ))}</TableHeader>
           <TableBody>
-            {isPending ? (
+            {isPending || (isFetching && page > lastPage) ? (
               <TableRow>
                 <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
                   {t("common.loading")}
