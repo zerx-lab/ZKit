@@ -243,7 +243,12 @@ func (r *rewriter) rewrite(rel string, data []byte) []byte {
 	}
 	// Non-.go text: longest-first token replacement.
 	data = bytes.ReplaceAll(data, []byte(r.oldModule), []byte(r.newModule))
-	data = bytes.ReplaceAll(data, []byte(r.oldShort), []byte(r.newShort))
+	// The scaffold CLI directory keeps its name when the application is renamed.
+	if bytes.Contains(data, []byte("cmd/zkit")) {
+		data = []byte(strings.NewReplacer("cmd/zkit", "cmd/zkit", r.oldShort, r.newShort).Replace(string(data)))
+	} else {
+		data = bytes.ReplaceAll(data, []byte(r.oldShort), []byte(r.newShort))
+	}
 	data = bytes.ReplaceAll(data, []byte(r.oldBrand), []byte(r.newBrand))
 	data = r.dbRe.ReplaceAll(data, []byte(r.newDB))
 	for _, key := range localStorageKeys {
