@@ -42,7 +42,7 @@ Go · connectRPC · GORM ·  React 19 · TanStack · Tailwind v4
 > 前置:Go 1.26+、[Bun](https://bun.sh)、[Task](https://taskfile.dev)、buf、Docker。
 
 ```bash
-# 首次设置：装工具和依赖、生成代码、创建 .env。按现有数据库设置 DB_DRIVER 和 DB_DSN。
+# 首次设置：装工具和依赖、生成代码、创建 .env。默认使用 SQLite，首次启动后端时自动创建数据库文件。
 task sync
 
 # 启动开发环境(两个终端各跑一个,Ctrl+C 停止;无热重载,改代码后重跑)

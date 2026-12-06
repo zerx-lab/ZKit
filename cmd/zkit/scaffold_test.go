@@ -101,7 +101,7 @@ func assertScaffoldNames(t *testing.T, src, dest, module, brand, db, short strin
 			"${ZKIT_PGDATA_VOLUME:-" + short + "_pgdata}", "${ZKIT_UPLOADS_VOLUME:-" + short + "_uploads}",
 			"AUTH_DISABLE_PUBLIC_BOOTSTRAP: ${AUTH_DISABLE_PUBLIC_BOOTSTRAP:-true}",
 		},
-		".env.example": {"postgresql://localhost:5432/" + db + "?", "file:" + db + ".db?", "SMTP_FROM_NAME=" + brand + "\n"},
+		".env.example": {"\nDB_DRIVER=sqlite\nDB_DSN=file:" + db + ".db?", "\n# DB_DRIVER=postgres\n# DB_DSN=postgresql://localhost:5432/" + db + "?", "SMTP_FROM_NAME=" + brand + "\n"},
 		".env.production.example": {"POSTGRES_DB=" + db + "\n", "ZKIT_PGDATA_VOLUME=" + short + "_pgdata"},
 		"internal/config/config.go": {`envDefault:"file:` + db + ".db?", `env:"SMTP_FROM_NAME" envDefault:"` + brand + `"`},
 		"web/package.json": {`"name": "` + short + `-web"`},

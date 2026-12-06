@@ -2,7 +2,7 @@
 
 ## 开发
 
-`task sync` 安装依赖、生成代码并在缺失时创建 `.env`。把 `.env` 中的 `DB_DSN` 改成已运行的共享 PostgreSQL 上分配给本项目的库及凭据。本机共享实例默认地址为 `localhost:5432`。也可按 `.env.example` 切换到文件型 SQLite。分别运行 `task dev:backend` 和 `task dev:web`。开发任务不启动或停止 PostgreSQL，也不创建数据库。
+`task sync` 安装依赖、生成代码并在缺失时创建 `.env`。开发默认使用 SQLite，首次启动后端时会创建数据库文件。如需使用已有 PostgreSQL，在 `.env` 中设置 `DB_DRIVER=postgres`，并将 `DB_DSN` 改为该库的连接串。分别运行 `task dev:backend` 和 `task dev:web`。开发任务不启动或停止 PostgreSQL，也不创建数据库。
 
 ## 生产部署
 
