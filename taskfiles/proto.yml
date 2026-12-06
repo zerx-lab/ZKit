@@ -2,12 +2,12 @@ version: "3"
 
 tasks:
   dep:
-    desc: Resolve buf dependencies into buf.lock
+    desc: 更新 buf.lock 中的协议依赖
     cmds:
       - buf dep update
 
   gen:
-    desc: Generate Go (gen/go) and TS (web/src/gen) from proto
+    desc: 从 proto 生成 Go、TS 和 OpenAPI
     cmds:
       # Go: handlers + messages (no --include-imports; protovalidate comes from the Go module)
       - buf generate

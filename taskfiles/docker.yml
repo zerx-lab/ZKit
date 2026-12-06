@@ -8,12 +8,15 @@ vars:
 
 tasks:
   build:
-    desc: Build the Docker image
+    desc: 构建 Docker 镜像
     cmds:
       - docker build --build-arg VERSION={{.VERSION}} -t zkit:{{.TAG | default "latest"}} .
 
   run:
-    desc: 'Run the image. APP_ENV=prod requires JWT_SECRET (>=32 bytes): JWT_SECRET=$(openssl rand -base64 48) task docker:run'
+    desc: 运行生产镜像
+    summary: |
+      生产环境需要至少 32 字节的 JWT_SECRET。
+      JWT_SECRET=$(openssl rand -base64 48) task docker:run
     preconditions:
       - sh: '[ -n "$JWT_SECRET" ] && [ "$JWT_SECRET" != "dev-insecure-change-me" ]'
         msg: 'Set a real JWT_SECRET, e.g. JWT_SECRET=$(openssl rand -base64 48) task docker:run'
@@ -21,7 +24,8 @@ tasks:
       - docker run --rm -p 8080:8080 -e APP_ENV=prod -e JWT_SECRET="$JWT_SECRET" zkit:{{.TAG | default "latest"}}
 
   up:
-    desc: 'Start the full stack (app + postgres). Needs a real JWT_SECRET in the shell (the .env placeholder is refused in prod)'
+    desc: 启动应用和 PostgreSQL
+    summary: 通过 Docker Compose 启动应用和 PostgreSQL。请先设置生产用 JWT_SECRET。
     preconditions:
       - sh: '[ -n "$JWT_SECRET" ] && [ "$JWT_SECRET" != "dev-insecure-change-me" ]'
         msg: 'Set a real JWT_SECRET, e.g. JWT_SECRET=$(openssl rand -base64 48) task docker:up'
@@ -29,6 +33,6 @@ tasks:
       - VERSION={{.VERSION}} docker compose up -d --build
 
   down:
-    desc: Stop the docker compose stack
+    desc: 停止 Docker Compose 服务
     cmds:
       - docker compose down

@@ -17,13 +17,47 @@ includes:
 
 tasks:
   default:
-    desc: List available tasks
-    cmds:
-      - task --list
+    desc: 查看常用命令
     silent: true
+    cmds:
+      - |
+        printf '%s\n' '常用命令
+
+        项目与开发
+          task new          从模板创建项目
+          task sync         初始化开发环境
+          task dev:backend  启动后端
+          task dev:web      启动前端（另开终端）
+          task gen          生成接口和数据库查询代码
+
+        检查与测试
+          task lint         检查前后端代码
+          task test         运行前后端测试
+
+        构建与运行
+          task build        构建本机单文件程序
+          task run          运行已构建的程序
+          task build:dist   构建 Linux amd64 发布包
+
+        插件
+          task new-plugin   创建插件
+          task plugin-pack  将插件打包为 ZIP
+
+        命令帮助
+          task --list            列出全部命令（含数据库、依赖、Docker）
+          task --summary <命令>  查看命令详情和用法'
+
+  new:
+    desc: 从模板创建项目
+    summary: |
+      task new -- <module> [目录] [--agent <工具>] [--brand <品牌>] [--db <库名>]
+      可选工具：omp、pi、claude、opencode、codex、none、all（默认）。
+      示例：task new -- github.com/acme/foo ../foo --brand Foo --db foo
+    cmds:
+      - go run ./cmd/zkit new {{.CLI_ARGS}} --from {{.ROOT_DIR}}
 
   sync:
-    desc: One-shot setup — install tools/deps, generate code, create .env, start dev DB
+    desc: 安装依赖、生成代码并初始化开发环境
     cmds:
       - task: backend:tools
       - task: frontend:install
@@ -39,63 +73,63 @@ tasks:
     cmds:
       - cmd: '[ -f .env ] || cp .env.example .env'
 
-  gen:
-    desc: Generate all code (proto + db query) into committed source
-    cmds:
-      - task: proto:gen
-      - task: db:gen
-
   dev:backend:
-    desc: Run the backend in the foreground (Ctrl+C to stop). No hot reload — rerun to pick up changes.
+    desc: 启动后端开发服务
+    summary: 前台运行，按 Ctrl+C 停止。修改 Go 代码后需重启。
     deps: [env:ensure, db:up]
     cmds:
       - task: backend:dev
 
   dev:web:
-    desc: Run the Vite dev server in the foreground (Ctrl+C to stop). Proxies :5173 -> backend :8080.
+    desc: 启动前端开发服务
+    summary: 前台运行 Vite，按 Ctrl+C 停止。默认从 :5173 代理 API 到 :8080。
     cmds:
       - task: frontend:dev
 
-  build:
-    desc: Build the SPA, then the native server binary that embeds it
+  gen:
+    desc: 生成接口和数据库查询代码
     cmds:
-      - task: frontend:build
-      - task: backend:build
-
-  build:dist:
-    desc: Build the SPA, then a static linux/amd64 binary for deployment
-    cmds:
-      - task: frontend:build
-      - task: backend:build:linux
+      - task: proto:gen
+      - task: db:gen
 
   lint:
-    desc: Lint backend (golangci-lint + nilaway) and frontend (eslint + tsc)
+    desc: 检查前后端代码
     cmds:
       - task: backend:lint
       - task: frontend:lint
 
   test:
-    desc: Run backend and frontend tests
+    desc: 运行前后端测试
     cmds:
       - task: backend:test
       - task: frontend:test
 
+  build:
+    desc: 构建内嵌前端的本机程序
+    cmds:
+      - task: frontend:build
+      - task: backend:build
+
   run:
-    desc: Run the built server binary (requires JWT_SECRET; .env suffices in dev)
+    desc: 运行已构建的程序
+    summary: 需要 JWT_SECRET，开发环境可通过 .env 提供。
     cmds:
       - "{{.BIN}}"
 
+  build:dist:
+    desc: 构建内嵌前端的 Linux amd64 静态程序
+    cmds:
+      - task: frontend:build
+      - task: backend:build:linux
+
   new-plugin:
-    desc: 'Scaffold a plugin (proto+impl+web+all.go). Usage: task new-plugin -- <name> [field:type,...]'
+    desc: 创建插件
+    summary: task new-plugin -- <name> [field:type,...]
     cmds:
       - task: backend:new-plugin
 
   plugin-pack:
-    desc: 'Pack an installed plugin into a distributable <name>.zip. Usage: task plugin-pack -- <name>'
+    desc: 将插件打包为 ZIP
+    summary: task plugin-pack -- <name>
     cmds:
       - task: backend:plugin-pack
-
-  new:
-    desc: 'Scaffold a new project from this template. Usage: task new -- github.com/acme/foo ../foo [--agent omp|pi|claude|opencode|codex|none|all] [--brand Foo] [--db foo]'
-    cmds:
-      - go run ./cmd/zkit new {{.CLI_ARGS}} --from {{.ROOT_DIR}}

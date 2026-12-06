@@ -10,7 +10,7 @@ vars:
 
 tasks:
   tools:
-    desc: Install gorm cli (Go) into .bin; verify system buf
+    desc: 检查 buf 并安装 GORM CLI
     env:
       GOBIN: "{{.GOBIN}}"
     cmds:
@@ -19,19 +19,19 @@ tasks:
       - go install gorm.io/cli/gorm@latest
 
   dev:
-    desc: Run the server directly (no hot reload; restart manually to pick up changes)
+    desc: 直接运行 Go 服务
     cmds:
       - go run ./cmd/server
 
   build:
-    desc: Build the native server binary (CGO-free; embeds the SPA)
+    desc: 编译本机服务程序
     env:
       CGO_ENABLED: "0"
     cmds:
       - go build -trimpath -ldflags "-s -w -X main.version={{.VERSION}}" -o {{.BIN}} ./cmd/server
 
   build:linux:
-    desc: Build a static linux/amd64 binary (netgo,osusergo; no glibc)
+    desc: 编译 Linux amd64 静态程序
     env:
       CGO_ENABLED: "0"
       GOOS: linux
@@ -40,23 +40,25 @@ tasks:
       - go build -trimpath -tags netgo,osusergo -ldflags "-s -w -X main.version={{.VERSION}}" -o bin/zkit-linux-amd64 ./cmd/server
 
   lint:
-    desc: Run golangci-lint and nilaway (generated code excluded)
+    desc: 运行 golangci-lint 和 nilaway
     cmds:
       - go tool golangci-lint run
       # web/node_modules excluded: npm packages (flatted) ship Go sources that ./... picks up.
       - go tool nilaway -include-pkgs={{.MODULE}} -exclude-pkgs={{.MODULE}}/gen,{{.MODULE}}/internal/query,{{.MODULE}}/web ./...
 
   test:
-    desc: Run Go tests
+    desc: 运行 Go 测试
     cmds:
       - go test ./...
 
   new-plugin:
-    desc: 'Scaffold a plugin (proto+impl+web+all.go). Usage: task new-plugin -- <name> [field:type,...]'
+    desc: 创建插件
+    summary: task backend:new-plugin -- <name> [field:type,...]
     cmds:
       - go run ./cmd/zkit plugin new {{.CLI_ARGS}}
 
   plugin-pack:
-    desc: 'Pack an installed plugin into a distributable <name>.zip. Usage: task plugin-pack -- <name>'
+    desc: 将插件打包为 ZIP
+    summary: task backend:plugin-pack -- <name>
     cmds:
       - go run ./cmd/zkit plugin pack {{.CLI_ARGS}}

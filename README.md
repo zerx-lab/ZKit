@@ -103,12 +103,14 @@ task docker:up    # 起整套 compose(app + postgres)
 
 ## 🛠 常用命令
 
+运行 `task` 查看按流程分组的常用命令。用 `task --list` 查看完整列表，用 `task --summary new` 查看建项目的参数和示例。
+
 | 命令 | 作用 |
 |---|---|
 | `task new` | 基于本模板创建新项目(改 module / 品牌 / 库名) |
 | `task gen` | 生成全部代码(proto Go/TS + GORM 查询) |
 | `task lint` | 后端 golangci-lint + nilaway;前端 ESLint + tsc |
-| `task test` | 运行后端测试 |
+| `task test` | 运行前后端测试 |
 | `task deps:update` | 升级全部依赖(自动快照,可 `deps:rollback` 回退) |
 
 提交前请执行 `task lint && task test`。

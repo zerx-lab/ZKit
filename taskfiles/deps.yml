@@ -6,14 +6,14 @@ vars:
 
 tasks:
   snapshot:
-    desc: Snapshot dependency manifests so updates can be rolled back
+    desc: 备份当前依赖清单
     cmds:
       - cmd: mkdir -p {{.SNAP}}
       - cmd: cp go.mod go.sum buf.lock {{.SNAP}}/
       - cmd: cp web/bun.lock {{.SNAP}}/bun.lock
 
   update:
-    desc: Upgrade all dependencies (snapshots first), then regenerate code
+    desc: 备份并升级依赖，再生成代码
     cmds:
       - task: snapshot
       - go get -u ./...
@@ -26,7 +26,7 @@ tasks:
       - go mod tidy
 
   rollback:
-    desc: Restore dependencies from the last snapshot
+    desc: 从最近的快照还原依赖
     cmds:
       - cmd: cp {{.SNAP}}/go.mod go.mod
       - cmd: cp {{.SNAP}}/go.sum go.sum

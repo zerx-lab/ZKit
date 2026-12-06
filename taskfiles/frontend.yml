@@ -2,19 +2,19 @@ version: "3"
 
 tasks:
   install:
-    desc: Install frontend dependencies (frozen when a lockfile exists)
+    desc: 安装前端依赖
     dir: "{{.ROOT_DIR}}/web"
     cmds:
       - cmd: "[ -f bun.lock ] && bun install --frozen-lockfile || bun install"
 
   dev:
-    desc: Run the Vite dev server
+    desc: 运行 Vite 开发服务
     dir: "{{.ROOT_DIR}}/web"
     cmds:
       - bun run dev
 
   build:
-    desc: Build the SPA into internal/web/dist
+    desc: 构建前端到 internal/web/dist
     dir: "{{.ROOT_DIR}}/web"
     cmds:
       - bun run build
@@ -23,14 +23,14 @@ tasks:
       - cmd: ": > {{.ROOT_DIR}}/internal/web/dist/.gitkeep"
 
   lint:
-    desc: ESLint + TypeScript typecheck
+    desc: 运行 ESLint 和 TypeScript 类型检查
     dir: "{{.ROOT_DIR}}/web"
     cmds:
       - bun run lint
       - bun run typecheck
 
   test:
-    desc: Frontend unit tests (vitest)
+    desc: 运行前端单元测试
     dir: "{{.ROOT_DIR}}/web"
     cmds:
       - bun run test
