@@ -2,10 +2,12 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 
 	"connectrpc.com/connect"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	zerxv1 "github.com/zerx-lab/zkit/gen/go/zerx/v1"
 	"github.com/zerx-lab/zkit/gen/go/zerx/v1/zerxv1connect"
@@ -125,10 +127,8 @@ func (s *DictService) DeleteDict(ctx context.Context, req *connect.Request[zerxv
 		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	txErr := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("dict_id = ?", id).Delete(&model.DictionaryItem{}).Error; err != nil {
-			return err
-		}
+	txErr := s.dictWriteTransaction(ctx, func(tx *gorm.DB) error {
+		// Lock and soft-delete the parent before cascading to its items.
 		res := tx.Where("id = ?", id).Delete(&model.Dictionary{})
 		if res.Error != nil {
 			return res.Error
@@ -136,8 +136,7 @@ func (s *DictService) DeleteDict(ctx context.Context, req *connect.Request[zerxv
 		if res.RowsAffected == 0 {
 			return gorm.ErrRecordNotFound
 		}
-
-		return nil
+		return tx.Where("dict_id = ?", id).Delete(&model.DictionaryItem{}).Error
 	})
 	if errors.Is(txErr, gorm.ErrRecordNotFound) {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("dictionary not found"))
@@ -164,6 +163,39 @@ func (s *DictService) ListDictItems(ctx context.Context, req *connect.Request[ze
 	return connect.NewResponse(&zerxv1.ListDictItemsResponse{Items: out}), nil
 }
 
+func (s *DictService) dictWriteTransaction(ctx context.Context, write func(*gorm.DB) error) error {
+	db := s.db.WithContext(ctx)
+	if db.Name() == "postgres" {
+		// The cascade must see items committed while the parent update waited.
+		return db.Transaction(write, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	}
+	return db.Transaction(write)
+}
+
+// withLiveDict serializes item writes with DeleteDict's parent-first cascade.
+func (s *DictService) withLiveDict(ctx context.Context, id uint64, write func(*gorm.DB) error) error {
+	return s.dictWriteTransaction(ctx, func(tx *gorm.DB) error {
+		if tx.Name() == "sqlite" {
+			// SQLite has no row locks. Make the first statement a write so
+			// the existence check runs under its writer lock.
+			res := tx.Model(&model.Dictionary{}).Where("id = ?", id).UpdateColumn("name", gorm.Expr("name"))
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 0 {
+				return gorm.ErrRecordNotFound
+			}
+		} else {
+			_, err := gorm.G[model.Dictionary](tx, clause.Locking{Strength: clause.LockingStrengthUpdate}).
+				Select("id").Where("id = ?", id).First(ctx)
+			if err != nil {
+				return err
+			}
+		}
+		return write(tx)
+	})
+}
+
 func (s *DictService) CreateDictItem(ctx context.Context, req *connect.Request[zerxv1.CreateDictItemRequest]) (*connect.Response[zerxv1.DictItem], error) {
 	item := model.DictionaryItem{
 		DictID: req.Msg.GetDictId(),
@@ -172,7 +204,13 @@ func (s *DictService) CreateDictItem(ctx context.Context, req *connect.Request[z
 		Sort:   int(req.Msg.GetSort()),
 		Status: req.Msg.GetStatus(),
 	}
-	if err := gorm.G[model.DictionaryItem](s.db).Create(ctx, &item); err != nil {
+	err := s.withLiveDict(ctx, item.DictID, func(tx *gorm.DB) error {
+		return gorm.G[model.DictionaryItem](tx).Create(ctx, &item)
+	})
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("dictionary not found"))
+	}
+	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
@@ -196,11 +234,18 @@ func (s *DictService) UpdateDictItem(ctx context.Context, req *connect.Request[z
 		"sort":   int(req.Msg.GetSort()),
 		"status": req.Msg.GetStatus(),
 	}
-	if err := s.db.WithContext(ctx).Model(&model.DictionaryItem{}).Where("id = ?", id).Updates(updates).Error; err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+	var item model.DictionaryItem
+	err = s.withLiveDict(ctx, old.DictID, func(tx *gorm.DB) error {
+		if err := tx.Model(&model.DictionaryItem{}).Where("id = ?", id).Updates(updates).Error; err != nil {
+			return err
+		}
+		var err error
+		item, err = gorm.G[model.DictionaryItem](tx).Where("id = ?", id).First(ctx)
+		return err
+	})
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("item not found"))
 	}
-
-	item, err := gorm.G[model.DictionaryItem](s.db).Where("id = ?", id).First(ctx)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
