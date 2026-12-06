@@ -9,6 +9,17 @@ import { useTheme } from "@/lib/theme";
 
 const modes = ["system", "light", "dark"] as const;
 
+// Ant Design preset palette; red is reserved for errors and destructive actions.
+const presets = [
+  ["#1677ff", "theme.presetDaybreak"],
+  ["#2f54eb", "theme.presetGeek"],
+  ["#722ed1", "theme.presetPurple"],
+  ["#13c2c2", "theme.presetCyan"],
+  ["#52c41a", "theme.presetGreen"],
+  ["#fa8c16", "theme.presetOrange"],
+  ["#eb2f96", "theme.presetMagenta"],
+] as const;
+
 export function ThemeToggle() {
   const { mode, setTheme, accent, defaultAccent, setAccent, resetAccent } = useTheme();
   const { t } = useI18n();
@@ -37,9 +48,35 @@ export function ThemeToggle() {
           <legend className="mb-2 text-sm font-medium">{t("theme.mode")}</legend>
           <div className="flex flex-wrap gap-2">
             {modes.map((option) => (
-              <label key={option} htmlFor={`${id}-${option}`} className="inline-flex min-h-8 cursor-pointer items-center gap-2 rounded-md border border-input px-2.5 text-sm hover:bg-accent has-checked:border-ring has-checked:bg-accent pointer-coarse:min-h-11">
+              <label key={option} htmlFor={`${id}-${option}`} className="inline-flex min-h-8 cursor-pointer items-center gap-2 rounded-sm border border-input px-2.5 text-sm hover:bg-accent has-checked:border-ring has-checked:bg-accent pointer-coarse:min-h-11">
                 <input id={`${id}-${option}`} type="radio" name={id} checked={mode === option} onChange={() => setTheme(option)} className="size-4 shrink-0" />
                 {t(`theme.${option}`)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset className="min-w-0">
+          <legend className="mb-2 text-sm font-medium">{t("theme.presets")}</legend>
+          <div className="flex flex-wrap gap-2">
+            {presets.map(([color, label]) => (
+              <label
+                key={color}
+                title={t(label)}
+                className="relative grid size-7 cursor-pointer place-items-center rounded-full border border-transparent has-checked:border-foreground has-focus-visible:outline-1 has-focus-visible:outline-offset-1 has-focus-visible:outline-ring pointer-coarse:size-10"
+              >
+                <input
+                  type="radio"
+                  name={`${id}-preset`}
+                  value={color}
+                  checked={accent === color}
+                  onChange={() => {
+                    setAccent(color);
+                    clearDraft();
+                  }}
+                  aria-label={t(label)}
+                  className="sr-only"
+                />
+                <span aria-hidden="true" className="size-5 rounded-full forced-color-adjust-none" style={{ backgroundColor: color }} />
               </label>
             ))}
           </div>
