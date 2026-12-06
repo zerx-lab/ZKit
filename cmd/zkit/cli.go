@@ -43,7 +43,7 @@ func newNewCmd() *cobra.Command {
 			if len(args) == 2 {
 				dir = args[1]
 			}
-			return runNew(args[0], dir, brand, db, from, agent)
+			return runNew(args[0], dir, brand, db, from, agent, cmd.OutOrStdout())
 		},
 	}
 	cmd.Flags().StringVar(&brand, "brand", "", "brand display name (default: module base name)")

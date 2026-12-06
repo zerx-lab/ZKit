@@ -78,15 +78,18 @@ zkit new github.com/acme/foo ../foo --agent omp [--brand Foo] [--db foo]
 - **proto 包名 `zerx.v1` 保留不改**(内部 RPC 命名空间,终端用户不可见;改它需重跑 codegen)。
 - 生成码(`*.pb.go` / `*_pb.ts`)逐字节拷贝,其内嵌 descriptor 残留的旧元数据在运行期无害,任意一次 `task gen` 即自愈。
 
-新项目**仅需 `go build` 即可编译**(创建时无需 buf/protoc 工具链)。首跑:
+新项目已附带生成代码。只编译后端可运行 `go build ./...`，无需安装 buf 或 protoc。首次启动开发环境：
 
 ```bash
 cd ../foo
-cp .env.example .env      # 设置 JWT_SECRET
-go build ./...            # 离线编译,无需 codegen
-(cd web && bun install && bun run build)
-# 完整开发体验(重生成代码、起 dev DB):task sync && task dev
+task sync          # 安装依赖、生成代码并初始化开发环境
+
+# 在两个终端分别运行：
+task dev:backend
+task dev:web
 ```
+
+访问 `http://localhost:5173`，在 `/register` 注册首个管理员。
 
 推荐显式传 `--agent <name>` 只带目标 CLI 所需资产;需要无 AI 配置的纯项目时传 `--agent none`。
 

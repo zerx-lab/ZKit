@@ -37,6 +37,7 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"io"
 	"os"
 	"os/exec"
 	"path"
@@ -115,7 +116,7 @@ var storageKeySuffixes = []string{
 	"sessionId",
 }
 
-func runNew(newModule, destDir, brand, db, from string, agent agentTarget) error {
+func runNew(newModule, destDir, brand, db, from string, agent agentTarget, out io.Writer) error {
 	if !agent.valid() {
 		return fmt.Errorf("invalid agent target %q; must be one of: %s", agent, agentTargetValues)
 	}
@@ -235,8 +236,7 @@ func runNew(newModule, destDir, brand, db, from string, agent agentTarget) error
 		return wErr
 	}
 
-	printNextSteps(destDir, brand, agent)
-	return nil
+	return printNextSteps(out, destDir, brand, agent)
 }
 
 // rewriter holds the token substitutions for a single scaffold run.
@@ -775,20 +775,15 @@ func gitOutput(dir string, args ...string) (string, error) {
 	return string(out), err
 }
 
-func printNextSteps(dir, brand string, agent agentTarget) {
-	fmt.Printf("Scaffolded %q in %s\n", brand, dir)
-	if agent == agentNone {
-		fmt.Println("AI agent assets: none")
-	} else {
-		fmt.Printf("AI agent assets: %s\n", agent)
-	}
-	fmt.Println()
-	fmt.Println("Next steps:")
-	fmt.Printf("  cd %s\n", dir)
-	fmt.Println("  cp .env.example .env   # then set JWT_SECRET")
-	fmt.Println("  go build ./...         # compiles offline; no codegen needed")
-	fmt.Println("  (cd web && bun install && bun run build)")
-	fmt.Println()
-	fmt.Println("For the full dev experience (regenerates code, starts dev DB):")
-	fmt.Println("  task sync && task dev")
+func printNextSteps(out io.Writer, dir, brand string, agent agentTarget) error {
+	_, err := fmt.Fprintf(out, `Scaffolded %q in %s
+AI agent assets: %s
+
+Next steps:
+  cd %s
+  task sync          # install dependencies and set up development
+  task dev:backend   # run in one terminal
+  task dev:web       # run in another terminal
+`, brand, dir, agent, dir)
+	return err
 }
