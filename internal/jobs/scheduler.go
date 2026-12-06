@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"sync"
 	"time"
 
 	"github.com/go-co-op/gocron/v2"
@@ -15,6 +16,27 @@ import (
 	"github.com/zerx-lab/zkit/internal/model"
 )
 
+const refreshInterval = 5 * time.Second
+
+// jobSchedule identifies a cron registration. The revision distinguishes jobs
+// whose configuration changed and then reverted before this replica refreshed.
+type jobSchedule struct {
+	ID               uint64
+	Name             string
+	Handler          string
+	CronExpr         string
+	ScheduleRevision uint64
+}
+
+func enabledSchedules(db *gorm.DB) *gorm.DB {
+	return db.Model(&model.ScheduledJob{}).Select("id", "name", "handler", "cron_expr", "schedule_revision").Where("enabled = ?", true)
+}
+
+type scheduledEntry struct {
+	schedule jobSchedule
+	cronID   uuid.UUID
+}
+
 // Scheduler runs enabled ScheduledJob rows on their cron schedules, recording a
 // JobExecution per run. It is constructed in main and injected into the server.
 type Scheduler struct {
@@ -22,140 +44,215 @@ type Scheduler struct {
 	db       *gorm.DB
 	registry Registry
 	logger   *slog.Logger
-	jobs     map[string]uuid.UUID // job name -> gocron job id
-	// handlerEnabled reports whether a handler key may run (used to skip jobs of
-	// disabled plugins). nil = always enabled.
+	locker   dbLocker
+	ctx      context.Context
+	cancel   context.CancelFunc
+
+	// Serialize DB reads and the resulting map changes so an old snapshot cannot
+	// overwrite a newer local refresh. Cancel ctx before waiting for this mutex.
+	mu             sync.Mutex
+	jobs           map[uint64]scheduledEntry
+	refreshDone    chan struct{}
 	handlerEnabled func(handler string) bool
+
+	shutdownOnce sync.Once
+	shutdownErr  error
 }
 
 // New builds a Scheduler. Call Start to load and schedule enabled jobs.
 func New(db *gorm.DB, registry Registry, logger *slog.Logger) (*Scheduler, error) {
-	sch, err := gocron.NewScheduler(gocron.WithDistributedLocker(&dbLocker{
-		db:    db,
-		owner: uuid.NewString(),
-		ttl:   30 * time.Second,
-	}))
+	sch, err := gocron.NewScheduler()
 	if err != nil {
 		return nil, err
 	}
-
-	return &Scheduler{sch: sch, db: db, registry: registry, logger: logger, jobs: make(map[string]uuid.UUID)}, nil
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Scheduler{
+		sch: sch, db: db, registry: registry, logger: logger,
+		locker: dbLocker{db: db, owner: uuid.NewString(), ttl: 30 * time.Second},
+		ctx: ctx, cancel: cancel, jobs: make(map[uint64]scheduledEntry),
+	}, nil
 }
 
 // SetHandlerEnabled installs a predicate gating whether a handler key may run.
-// Used to skip jobs owned by a disabled plugin. Safe to call once at startup.
+// Used to skip jobs owned by a disabled plugin.
 func (s *Scheduler) SetHandlerEnabled(fn func(handler string) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.handlerEnabled = fn
 }
 
-// handlerAllowed reports whether the handler may execute now.
 func (s *Scheduler) handlerAllowed(handler string) bool {
-	if s.handlerEnabled == nil {
-		return true
-	}
-	return s.handlerEnabled(handler)
+	s.mu.Lock()
+	enabled := s.handlerEnabled
+	s.mu.Unlock()
+	return enabled == nil || enabled(handler)
 }
 
-// Start schedules all enabled jobs and starts the scheduler. Uses a background
-// context for the initial load (called before the signal context exists).
+// Start loads enabled jobs and starts cron and the per-replica refresh loop.
 func (s *Scheduler) Start() error {
-	ctx := context.Background()
-	var rows []model.ScheduledJob
-	if err := s.db.WithContext(ctx).Where("enabled = ?", true).Find(&rows).Error; err != nil {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ctx.Err(); err != nil {
 		return err
 	}
-	for i := range rows {
-		if err := s.schedule(rows[i]); err != nil {
-			s.logger.Warn("schedule job failed", "job", rows[i].Name, "err", err)
-		}
+	if s.refreshDone != nil {
+		return nil
+	}
+	if err := s.reloadLocked(s.ctx); err != nil {
+		return err
 	}
 	s.sch.Start()
-
+	done := make(chan struct{})
+	s.refreshDone = done
+	go s.refreshLoop(done)
 	return nil
 }
 
-// schedule registers a gocron job for the given DB row, replacing any existing.
-func (s *Scheduler) schedule(job model.ScheduledJob) error {
+// The refresh loop is local to each replica, so it runs outside cron's leases.
+func (s *Scheduler) refreshLoop(done chan<- struct{}) {
+	defer close(done)
+	ticker := time.NewTicker(refreshInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-ticker.C:
+			if err := s.reload(); err != nil && s.ctx.Err() == nil {
+				s.logger.Warn("refresh job schedules failed", "err", err)
+			}
+		}
+	}
+}
+
+func (s *Scheduler) reload() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ctx, cancel := context.WithTimeout(s.ctx, refreshInterval)
+	defer cancel()
+	return s.reloadLocked(ctx)
+}
+
+func (s *Scheduler) reloadLocked(ctx context.Context) error {
+	var rows []jobSchedule
+	if err := enabledSchedules(s.db.WithContext(ctx)).Find(&rows).Error; err != nil {
+		return err
+	}
+	wanted := make(map[uint64]struct{}, len(rows))
+	for _, job := range rows {
+		wanted[job.ID] = struct{}{}
+		s.applyLocked(job)
+	}
+	for id := range s.jobs {
+		if _, ok := wanted[id]; !ok {
+			s.removeLocked(id)
+		}
+	}
+	return nil
+}
+
+// RefreshJob promptly applies a committed local change. Other replicas pick it
+// up in their refresh loops. Read back from the DB to avoid applying an RPC's
+// stale copy after a concurrent update or deletion has already committed.
+func (s *Scheduler) RefreshJob(id uint64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ctx.Err() != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, refreshInterval)
+	defer cancel()
+	var job jobSchedule
+	err := enabledSchedules(s.db.WithContext(ctx)).Where("id = ?", id).Take(&job).Error
+	switch {
+	case err == nil:
+		s.applyLocked(job)
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		s.removeLocked(id)
+	default:
+		s.logger.Warn("refresh job schedule failed", "job_id", id, "err", err)
+	}
+}
+
+func (s *Scheduler) applyLocked(job jobSchedule) {
+	if entry, ok := s.jobs[job.ID]; ok && entry.schedule == job {
+		return
+	}
+	s.removeLocked(job.ID)
 	desc, ok := s.registry[job.Handler]
 	if !ok {
-		return errors.New("unknown handler: " + job.Handler)
-	}
-	if id, ok := s.jobs[job.Name]; ok {
-		_ = s.sch.RemoveJob(id)
-		delete(s.jobs, job.Name)
+		s.logger.Warn("schedule job failed: unknown handler", "job", job.Name, "handler", job.Handler)
+		return
 	}
 	j, err := s.sch.NewJob(
 		gocron.CronJob(job.CronExpr, false),
-		gocron.NewTask(s.wrap(job.ID, job.Name, job.Handler, desc.Handler)),
+		gocron.NewTask(func(ctx context.Context) { s.runScheduled(ctx, job, desc.Handler) }),
+		gocron.WithContext(s.ctx),
+		gocron.WithName(job.Name),
 	)
 	if err != nil {
-		return err
+		s.logger.Warn("schedule job failed", "job", job.Name, "err", err)
+		return
 	}
-	s.jobs[job.Name] = j.ID()
-
-	return nil
+	s.jobs[job.ID] = scheduledEntry{schedule: job, cronID: j.ID()}
 }
 
-// wrap records a JobExecution around the handler and updates LastRunAt.
-func (s *Scheduler) wrap(jobID uint64, name, handler string, h HandlerFunc) func() {
-	return func() {
-		// Skip jobs whose owning plugin is disabled (checked at fire time so a
-		// plugin disabled after scheduling is also skipped).
-		if !s.handlerAllowed(handler) {
-			s.logger.Info("job skipped: plugin disabled", "job", name, "handler", handler)
-			return
+func (s *Scheduler) removeLocked(id uint64) {
+	if entry, ok := s.jobs[id]; ok {
+		_ = s.sch.RemoveJob(entry.cronID)
+		delete(s.jobs, id)
+	}
+}
+
+func (s *Scheduler) runScheduled(ctx context.Context, job jobSchedule, h HandlerFunc) {
+	if ctx.Err() != nil || !s.handlerAllowed(job.Handler) {
+		return
+	}
+	if err := s.locker.claim(ctx, job); err != nil {
+		if !errors.Is(err, errLockHeld) && !errors.Is(err, errObsoleteSchedule) && ctx.Err() == nil {
+			s.logger.Warn("claim scheduled job failed", "job", job.Name, "err", err)
 		}
-		ctx := context.Background()
-		start := time.Now()
-		var runErr error
-		func() {
-			defer func() {
-				if r := recover(); r != nil {
-					runErr = fmt.Errorf("panic: %v", r)
-					s.logger.Error("job panic", "job", name, "stack", string(debug.Stack()))
-				}
-			}()
-			runErr = h(ctx)
+		return
+	}
+	if ctx.Err() == nil {
+		// Once admitted, let the run finish even if the schedule is replaced.
+		s.run(context.WithoutCancel(ctx), job.ID, job.Name, h)
+	}
+}
+
+// run records a JobExecution around the handler and updates LastRunAt.
+func (s *Scheduler) run(ctx context.Context, jobID uint64, name string, h HandlerFunc) {
+	start := time.Now()
+	var runErr error
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				runErr = fmt.Errorf("panic: %v", r)
+				s.logger.Error("job panic", "job", name, "stack", string(debug.Stack()))
+			}
 		}()
-		finished := time.Now()
-		status := "ok"
-		errStr := ""
-		if runErr != nil {
-			status = "error"
-			errStr = runErr.Error()
-		}
-		exec := model.JobExecution{
-			JobID:      jobID,
-			StartedAt:  start,
-			FinishedAt: finished,
-			Status:     status,
-			Error:      errStr,
-			DurationMS: finished.Sub(start).Milliseconds(),
-		}
-		if err := s.db.WithContext(ctx).Create(&exec).Error; err != nil {
-			s.logger.Warn("record job execution failed", "job", name, "err", err)
-		}
-		if err := s.db.WithContext(ctx).Model(&model.ScheduledJob{}).Where("id = ?", jobID).Update("last_run_at", finished).Error; err != nil {
-			s.logger.Warn("update last_run_at failed", "job", name, "err", err)
-		}
+		runErr = h(ctx)
+	}()
+	finished := time.Now()
+	status := "ok"
+	errStr := ""
+	if runErr != nil {
+		status = "error"
+		errStr = runErr.Error()
 	}
-}
-
-// Reschedule applies the current DB state of a job: schedules it when enabled,
-// removes it when disabled.
-func (s *Scheduler) Reschedule(job model.ScheduledJob) error {
-	if !job.Enabled {
-		s.Remove(job.Name)
-		return nil
+	exec := model.JobExecution{
+		JobID:      jobID,
+		StartedAt:  start,
+		FinishedAt: finished,
+		Status:     status,
+		Error:      errStr,
+		DurationMS: finished.Sub(start).Milliseconds(),
 	}
-	return s.schedule(job)
-}
-
-// Remove unschedules a job by name (no-op if absent).
-func (s *Scheduler) Remove(name string) {
-	if id, ok := s.jobs[name]; ok {
-		_ = s.sch.RemoveJob(id)
-		delete(s.jobs, name)
+	if err := s.db.WithContext(ctx).Create(&exec).Error; err != nil {
+		s.logger.Warn("record job execution failed", "job", name, "err", err)
+	}
+	if err := s.db.WithContext(ctx).Model(&model.ScheduledJob{}).Where("id = ?", jobID).Update("last_run_at", finished).Error; err != nil {
+		s.logger.Warn("update last_run_at failed", "job", name, "err", err)
 	}
 }
 
@@ -165,12 +262,31 @@ func (s *Scheduler) RunNow(jobID uint64, name, handler string) error {
 	if !ok {
 		return errors.New("unknown handler: " + handler)
 	}
-	go s.wrap(jobID, name, handler, desc.Handler)()
+	if err := s.ctx.Err(); err != nil {
+		return err
+	}
+	go func() {
+		if !s.handlerAllowed(handler) {
+			s.logger.Info("job skipped: plugin disabled", "job", name, "handler", handler)
+			return
+		}
+		s.run(context.Background(), jobID, name, desc.Handler)
+	}()
 
 	return nil
 }
 
-// Shutdown stops the scheduler, blocking until running jobs finish.
+// Shutdown stops and joins the refresh loop, then shuts down cron.
 func (s *Scheduler) Shutdown() error {
-	return s.sch.Shutdown()
+	s.shutdownOnce.Do(func() {
+		s.cancel()
+		s.mu.Lock()
+		done := s.refreshDone
+		s.mu.Unlock()
+		if done != nil {
+			<-done
+		}
+		s.shutdownErr = s.sch.Shutdown()
+	})
+	return s.shutdownErr
 }

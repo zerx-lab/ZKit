@@ -17,7 +17,7 @@ import (
 //
 // casbin_rule is never listed here: the gorm-adapter inside casbin.New
 // auto-migrates it (later, in server.New), independent of the migrations table.
-// extra holds plugin-supplied migrations appended after the core 0001-0009 set;
+// extra holds plugin-supplied migrations appended after the core 0001-0010 set;
 // cmd/server/main.go passes plugin.CollectMigrations() (database does not import
 // the plugin package, avoiding the database->plugin->jobs import cycle).
 func Migrate(db *gorm.DB, extra []*gormigrate.Migration) error {
@@ -180,6 +180,16 @@ func Migrate(db *gorm.DB, extra []*gormigrate.Migration) error {
 			ID: "0009_totp_last_used_step",
 			Migrate: func(tx *gorm.DB) error {
 				return tx.AutoMigrate(&model.UserTOTP{})
+			},
+			Rollback: func(*gorm.DB) error { return nil },
+		},
+		{
+			ID: "0010_scheduled_job_revision",
+			Migrate: func(tx *gorm.DB) error {
+				if tx.Migrator().HasColumn(&model.ScheduledJob{}, "ScheduleRevision") {
+					return nil
+				}
+				return tx.Migrator().AddColumn(&model.ScheduledJob{}, "ScheduleRevision")
 			},
 			Rollback: func(*gorm.DB) error { return nil },
 		},

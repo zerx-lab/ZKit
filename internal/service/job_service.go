@@ -76,9 +76,7 @@ func (s *JobService) CreateJob(ctx context.Context, req *connect.Request[zerxv1.
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	if s.scheduler != nil {
-		if err := s.scheduler.Reschedule(job); err != nil {
-			return nil, connect.NewError(connect.CodeInternal, err)
-		}
+		s.scheduler.RefreshJob(job.ID)
 	}
 	audit.Record(ctx, auditJSON(map[string]any{"after": map[string]any{"name": job.Name, "handler": job.Handler, "cron": job.CronExpr, "enabled": job.Enabled}}))
 
@@ -98,11 +96,12 @@ func (s *JobService) UpdateJob(ctx context.Context, req *connect.Request[zerxv1.
 		return nil, err
 	}
 	updates := map[string]any{
-		"name":        req.Msg.GetName(),
-		"handler":     req.Msg.GetHandler(),
-		"cron_expr":   req.Msg.GetCronExpr(),
-		"enabled":     req.Msg.GetEnabled(),
-		"description": req.Msg.GetDescription(),
+		"name":              req.Msg.GetName(),
+		"handler":           req.Msg.GetHandler(),
+		"cron_expr":         req.Msg.GetCronExpr(),
+		"enabled":           req.Msg.GetEnabled(),
+		"description":       req.Msg.GetDescription(),
+		"schedule_revision": gorm.Expr("schedule_revision + 1"),
 	}
 	if err := s.db.WithContext(ctx).Model(&model.ScheduledJob{}).Where("id = ?", id).Updates(updates).Error; err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -112,11 +111,7 @@ func (s *JobService) UpdateJob(ctx context.Context, req *connect.Request[zerxv1.
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	if s.scheduler != nil {
-		// Remove the old name's schedule (in case the name changed), then apply.
-		s.scheduler.Remove(before.Name)
-		if err := s.scheduler.Reschedule(job); err != nil {
-			return nil, connect.NewError(connect.CodeInternal, err)
-		}
+		s.scheduler.RefreshJob(id)
 	}
 	audit.Record(ctx, auditJSON(map[string]any{
 		"before": map[string]any{"name": before.Name, "cron": before.CronExpr, "enabled": before.Enabled},
@@ -138,7 +133,7 @@ func (s *JobService) DeleteJob(ctx context.Context, req *connect.Request[zerxv1.
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	if s.scheduler != nil {
-		s.scheduler.Remove(job.Name)
+		s.scheduler.RefreshJob(job.ID)
 	}
 	audit.Record(ctx, auditJSON(map[string]any{"before": map[string]any{"name": job.Name}}))
 

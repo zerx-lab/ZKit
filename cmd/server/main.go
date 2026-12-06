@@ -137,6 +137,11 @@ func run() error {
 		return fmt.Errorf("build scheduler: %w", err)
 	}
 	scheduler.SetHandlerEnabled(pluginState.IsJobHandlerEnabled)
+	defer func() {
+		if err := scheduler.Shutdown(); err != nil {
+			logger.Warn("scheduler shutdown", "err", err)
+		}
+	}()
 
 	app, err := server.New(cfg, db, logger, scheduler, registry, pluginState)
 	if err != nil {
@@ -181,9 +186,6 @@ func run() error {
 		return fmt.Errorf("serve: %w", serveErr)
 	}
 
-	if err := scheduler.Shutdown(); err != nil {
-		logger.Warn("scheduler shutdown", "err", err)
-	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.Server.ShutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {

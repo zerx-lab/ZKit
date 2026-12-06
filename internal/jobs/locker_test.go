@@ -9,44 +9,40 @@ import (
 	"github.com/zerx-lab/zkit/internal/model"
 )
 
-// TestDBLockerMutualExclusion proves that of two instances racing for the same
-// lock key, exactly one acquires it; the other is rejected; expiry lets another
-// owner take over; and an active lease blocks re-acquisition.
 func TestDBLockerMutualExclusion(t *testing.T) {
 	db := newJobDB(t)
 	a := &dbLocker{db: db, owner: "owner-a", ttl: 30 * time.Second}
 	b := &dbLocker{db: db, owner: "owner-b", ttl: 30 * time.Second}
 	ctx := context.Background()
-	const key = "cleanup"
+	job := jobSchedule{ID: insertJob(t, db, "cleanup", "test"), Name: "cleanup", Handler: "test", CronExpr: "0 3 * * *", ScheduleRevision: 1}
 
-	la, errA := a.Lock(ctx, key)
-	lb, errB := b.Lock(ctx, key)
-
-	got := 0
-	if errA == nil && la != nil {
-		got++
+	if err := a.claim(ctx, job); err != nil {
+		t.Fatalf("claim on replica A: %v", err)
 	}
-	if errB == nil && lb != nil {
-		got++
-	}
-	if got != 1 {
-		t.Fatalf("exactly one Lock must succeed, got %d (errA=%v errB=%v)", got, errA, errB)
-	}
-	if !errors.Is(errA, errLockHeld) && !errors.Is(errB, errLockHeld) {
-		t.Fatalf("the loser must return errLockHeld (errA=%v errB=%v)", errA, errB)
+	if err := b.claim(ctx, job); !errors.Is(err, errLockHeld) {
+		t.Fatalf("replica B must skip while A's lease is active, got %v", err)
 	}
 
-	// Active lease blocks re-acquisition by the other owner.
-	if _, err := b.Lock(ctx, key); !errors.Is(err, errLockHeld) {
-		t.Fatalf("active lease must block re-acquisition, got %v", err)
+	job.Name = "renamed"
+	job.ScheduleRevision++
+	if err := db.Model(&model.ScheduledJob{}).Where("id = ?", job.ID).
+		Updates(map[string]any{"name": job.Name, "schedule_revision": job.ScheduleRevision}).Error; err != nil {
+		t.Fatalf("rename job: %v", err)
+	}
+	if err := b.claim(ctx, job); !errors.Is(err, errLockHeld) {
+		t.Fatalf("renaming a job must preserve its active lease, got %v", err)
 	}
 
-	// Force the lease into the past; the other owner can take over.
-	if err := db.Model(&model.JobLock{}).Where("lock_key = ?", key).
-		Update("expires_at", time.Now().Add(-time.Minute)).Error; err != nil {
+	other := jobSchedule{ID: insertJob(t, db, "other", job.Handler), Name: "other", Handler: job.Handler, CronExpr: job.CronExpr, ScheduleRevision: 1}
+	if err := b.claim(ctx, other); err != nil {
+		t.Fatalf("jobs using the same handler must have independent leases: %v", err)
+	}
+
+	if err := db.Model(&model.JobLock{}).Where("owner = ?", a.owner).
+		Update("expires_at", time.Unix(0, 0)).Error; err != nil {
 		t.Fatalf("expire lease: %v", err)
 	}
-	if l, err := b.Lock(ctx, key); err != nil || l == nil {
-		t.Fatalf("expired lease must be claimable, got l=%v err=%v", l, err)
+	if err := b.claim(ctx, job); err != nil {
+		t.Fatalf("expired lease must be claimable: %v", err)
 	}
 }
