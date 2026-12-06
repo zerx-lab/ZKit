@@ -34,6 +34,24 @@ func countMenusByName(t *testing.T, db *gorm.DB, name string) int64 {
 	return n
 }
 
+func TestSeedKeepsDeletedBuiltinJob(t *testing.T) {
+	db := newSeededDB(t)
+	var job model.ScheduledJob
+	if err := db.Where("handler = ?", "log_cleanup").First(&job).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Delete(&job).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := Seed(db, nil); err != nil {
+		t.Fatalf("seed after deleting built-in job: %v", err)
+	}
+	var active int64
+	if err := db.Model(&model.ScheduledJob{}).Where("name = ?", job.Name).Count(&active).Error; err != nil || active != 0 {
+		t.Fatalf("deleted job became active: count=%d err=%v", active, err)
+	}
+}
+
 func TestSyncMenusReinsertsMissingAndIsIdempotent(t *testing.T) {
 	db := newSeededDB(t)
 

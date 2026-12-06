@@ -476,24 +476,12 @@ func shortService(full string) string {
 // Runs on every startup before the role-seed branch so existing databases also
 // receive new default jobs. Existing rows are never modified.
 func syncJobs(db *gorm.DB) error {
-	ctx := context.Background()
 	defaults := []model.ScheduledJob{
 		{Name: "每日日志清理", Handler: "log_cleanup", CronExpr: "0 3 * * *", Enabled: true, Description: "清理 30 天前的操作日志与登录日志"},
 		{Name: "每日会话清理", Handler: "session_cleanup", CronExpr: "30 3 * * *", Enabled: true, Description: "清理已过期的用户会话"},
 		{Name: "认证状态清理", Handler: "auth_state_cleanup", CronExpr: "15 3 * * *", Enabled: true, Description: "清理过期的验证码与登录失败记录"},
 	}
-	for i := range defaults {
-		n, err := gorm.G[model.ScheduledJob](db).Where("name = ?", defaults[i].Name).Count(ctx, "id")
-		if err != nil {
-			return fmt.Errorf("sync jobs: count %q: %w", defaults[i].Name, err)
-		}
-		if n > 0 {
-			continue
-		}
-		if err := gorm.G[model.ScheduledJob](db).Create(ctx, &defaults[i]); err != nil {
-			return fmt.Errorf("sync jobs: create %q: %w", defaults[i].Name, err)
-		}
-	}
-
-	return nil
+	// The unique name also covers soft-deleted rows. A tombstone means the
+	// administrator removed the job; leave it alone on subsequent startups.
+	return db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "name"}}, DoNothing: true}).Create(&defaults).Error
 }
