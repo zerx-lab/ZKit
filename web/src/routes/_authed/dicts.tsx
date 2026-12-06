@@ -10,6 +10,7 @@ import { Can } from "@/components/can";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ListPanel, ListToolbar } from "@/components/list-panel";
+import { Pagination } from "@/components/pagination";
 import { PageHeader } from "@/components/page-header";
 import {
   Dialog,
@@ -31,7 +32,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { Dict, DictItem } from "@/gen/zerx/v1/dict_pb";
+import type { Dict, DictItem, ListDictsResponse } from "@/gen/zerx/v1/dict_pb";
 import {
   createDict,
   createDictItem,
@@ -51,26 +52,33 @@ function errMsg(err: unknown, fallback: string) {
   return err instanceof ConnectError ? err.message : fallback;
 }
 
-const dictListInput = { page: { page: 1, pageSize: 100 }, keyword: "" };
+const dictListKey = createConnectQueryKey({ schema: listDicts, cardinality: "finite" });
 
 function DictsPage() {
   const { t } = useI18n();
   const qc = useQueryClient();
   const transport = useTransport();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(100);
   const [selectedId, setSelectedId] = useState<bigint | null>(null);
 
-  const { data: dictData, isPending } = useQuery(listDicts, dictListInput);
+  const { data: dictData, isPending, isSuccess, isFetching } = useQuery(listDicts, { page: { page, pageSize } });
   const dicts = dictData?.dicts ?? [];
   const selected = dicts.find((dict) => dict.id === selectedId);
+  const total = Number(dictData?.total ?? 0n);
+  const lastPage = Math.max(1, Math.ceil(total / pageSize));
+  if (isSuccess && !isFetching && page > lastPage) {
+    setPage(lastPage);
+    setSelectedId(null);
+  }
 
-  const invalidateDicts = () =>
-    qc.invalidateQueries({ queryKey: createConnectQueryKey({ schema: listDicts, cardinality: "finite" }) });
+  const invalidateDicts = () => qc.invalidateQueries({ queryKey: dictListKey });
 
   const onDeleted = async (id: bigint) => {
     setSelectedId((current) => current === id ? null : current);
-    const queryKey = createConnectQueryKey({ schema: listDicts, input: dictListInput, transport, cardinality: "finite" });
-    await qc.cancelQueries({ queryKey, exact: true });
-    qc.setQueryData(queryKey, (previous) => {
+    const filters = { queryKey: dictListKey };
+    await qc.cancelQueries(filters);
+    qc.setQueriesData<ListDictsResponse>(filters, (previous) => {
       if (!previous) return previous;
       const remaining = previous.dicts.filter((dict) => dict.id !== id);
       if (remaining.length === previous.dicts.length) return previous;
@@ -105,7 +113,7 @@ function DictsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {isPending ? (
+              {isPending || (isFetching && page > lastPage) ? (
                 <TableRow>
                   <TableCell colSpan={4} className="h-24 text-center text-muted-foreground">
                     {t("common.loading")}
@@ -152,6 +160,17 @@ function DictsPage() {
               )}
             </TableBody>
           </Table>
+          <Pagination
+            className="border-t px-3 py-2"
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onChange={(nextPage, nextSize) => {
+              setPage(nextPage);
+              setPageSize(nextSize);
+              setSelectedId(null);
+            }}
+          />
         </ListPanel>
 
         <ListPanel className="max-h-[60dvh] lg:max-h-full">

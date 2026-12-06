@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -28,6 +29,47 @@ func newDictTestDB(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	return db
+}
+
+func TestListDictsPaginatesAfterLastPageDeletion(t *testing.T) {
+	db := newDictTestDB(t)
+	svc := NewDictService(db)
+	ctx := t.Context()
+	dicts := make([]model.Dictionary, 101)
+	for i := range dicts {
+		dicts[i].Type = fmt.Sprintf("type-%d", i+1)
+		dicts[i].Name = fmt.Sprintf("Dictionary %d", i+1)
+	}
+	if err := db.Create(&dicts).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	list := func(page int32) *zerxv1.ListDictsResponse {
+		t.Helper()
+		res, err := svc.ListDicts(ctx, connect.NewRequest(&zerxv1.ListDictsRequest{
+			Page: &zerxv1.PageRequest{Page: page, PageSize: 100},
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Msg
+	}
+	firstPage := list(1)
+	if got := firstPage.GetDicts(); len(got) != 100 || got[99].GetId() != dicts[99].ID || firstPage.GetTotal() != 101 {
+		t.Fatalf("first page has %d rows and total %d", len(got), firstPage.GetTotal())
+	}
+	secondPage := list(2)
+	rows := secondPage.GetDicts()
+	if len(rows) != 1 || rows[0].GetId() != dicts[100].ID || secondPage.GetTotal() != 101 {
+		t.Fatalf("second page = %v, total = %d", rows, secondPage.GetTotal())
+	}
+	if _, err := svc.DeleteDict(ctx, connect.NewRequest(&zerxv1.DeleteDictRequest{Id: rows[0].GetId()})); err != nil {
+		t.Fatal(err)
+	}
+	after := list(2)
+	if len(after.GetDicts()) != 0 || after.GetTotal() != 100 {
+		t.Fatalf("page two after deletion should be empty with total 100, got %v", after)
+	}
 }
 
 func TestCreateDictItemRequiresLiveDictionary(t *testing.T) {

@@ -162,6 +162,7 @@ export const zh: typeof en = {
     searchPlaceholder: "按名称搜索…",
     total: "共 {count} 条",
     noUsers: "暂无用户。",
+    loadError: "无法加载用户列表。",
     addTitle: "新增用户",
     addDesc: "创建一个新账号。",
     editTitle: "编辑用户",

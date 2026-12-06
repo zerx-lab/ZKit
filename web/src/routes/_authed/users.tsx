@@ -147,7 +147,7 @@ function UsersPage() {
   const [keywordInput, setKeywordInput] = useState("");
   const [keyword, setKeyword] = useState("");
 
-  const { data, isPending, isSuccess, isFetching } = useQuery(listUsers, {
+  const { data, isError, isPending, isSuccess, isFetching, refetch } = useQuery(listUsers, {
     page: { page, pageSize },
     keyword,
   });
@@ -287,6 +287,17 @@ function UsersPage() {
                   {t("common.loading")}
                 </TableCell>
               </TableRow>
+            ) : isError ? (
+              <TableRow>
+                <TableCell colSpan={columns.length} className="h-24 whitespace-normal text-center text-muted-foreground">
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <p role="alert">{t("users.loadError")}</p>
+                    <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+                      {t("errorPage.retry")}
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
             ) : table.getRowModel().rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
@@ -307,16 +318,18 @@ function UsersPage() {
           </TableBody>
         </Table>
 
-        <Pagination
-          className="border-t px-3 py-2"
-          page={page}
-          pageSize={pageSize}
-          total={total}
-          onChange={(p, ps) => {
-            setPage(p);
-            setPageSize(ps);
-          }}
-        />
+        {(!isError || data) && (
+          <Pagination
+            className="border-t px-3 py-2"
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onChange={(p, ps) => {
+              setPage(p);
+              setPageSize(ps);
+            }}
+          />
+        )}
       </ListPanel>
     </div>
   );

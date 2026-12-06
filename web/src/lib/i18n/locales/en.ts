@@ -161,6 +161,7 @@ export const en = {
     searchPlaceholder: "Search by name…",
     total: "{count} total",
     noUsers: "No users found.",
+    loadError: "Couldn’t load users.",
     addTitle: "Add user",
     addDesc: "Create a new account.",
     editTitle: "Edit user",

@@ -239,6 +239,75 @@ it("clears deleted dictionary details before the list refresh and preserves an u
   }
 });
 
+it("manages dictionary 101 on page two and returns to page one when that page disappears", async () => {
+  let dicts = Array.from({ length: 101 }, (_, index) => ({
+    id: BigInt(index + 1), type: `type-${index + 1}`, name: `Dictionary ${index + 1}`,
+  }));
+  renderAdminPage(<DictsPage />, (router) => {
+    router.service(DictService, {
+      listDicts: ({ page }) => {
+        const size = page?.pageSize ?? 20;
+        const start = ((page?.page ?? 1) - 1) * size;
+        return { dicts: dicts.slice(start, start + size), total: BigInt(dicts.length) };
+      },
+      listDictItems: ({ dictId }) => ({ items: [{ id: dictId, label: `Item ${dictId}`, value: String(dictId) }] }),
+      deleteDict: ({ id }) => {
+        dicts = dicts.filter((dict) => dict.id !== id);
+        return {};
+      },
+    });
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: "type-1" }));
+  expect(await screen.findByRole("cell", { name: "Item 1" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "type-101" })).not.toBeInTheDocument();
+  const pagination = within(screen.getByRole("navigation", { name: "pagination" }));
+  fireEvent.click(pagination.getByRole("button", { name: "2" }));
+  const lastDict = await screen.findByRole("button", { name: "type-101" });
+  expect(pagination.getByRole("button", { name: "2" })).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByRole("cell", { name: "Item 1" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Add item" })).not.toBeInTheDocument();
+  fireEvent.click(lastDict);
+  expect(lastDict).toHaveAttribute("aria-pressed", "true");
+  expect(await screen.findByRole("cell", { name: "Item 101" })).toBeVisible();
+
+  await openRowDelete(lastDict);
+  expect(await screen.findByRole("button", { name: "type-100" })).toBeVisible();
+  expect(await screen.findByText("100 total")).toBeVisible();
+  expect(pagination.getByRole("button", { name: "1" })).toHaveAttribute("aria-current", "page");
+  expect(pagination.getByRole("button", { name: "Next" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Add item" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("cell", { name: "Item 101" })).not.toBeInTheDocument();
+});
+
+it("distinguishes a failed users page from an empty result and retries the same page", async () => {
+  let secondPageAttempts = 0;
+  renderAdminPage(<UsersPage />, (router) => {
+    router.rpc(UserService.method.listUsers, ({ keyword, page }) => {
+      if (keyword === "No match") return { users: [], total: 0n };
+      if (page?.page === 2 && ++secondPageAttempts === 1) {
+        throw new ConnectError("Unavailable", Code.Unavailable);
+      }
+      const id = page?.page === 2 ? 11 : 1;
+      return { users: [{ id: BigInt(id), email: `user${id}@example.test` }], total: 11n };
+    });
+    router.rpc(RoleService.method.listRoles, () => ({ roles: [] }));
+  });
+
+  await screen.findByRole("cell", { name: "user1@example.test" });
+  fireEvent.click(within(screen.getByRole("navigation", { name: "pagination" })).getByRole("button", { name: "2" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load users.");
+  expect(screen.queryByText("No users found.")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("cell", { name: "user11@example.test" })).toBeVisible();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Search by name…" }), { target: { value: "No match" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  expect(await screen.findByText("No users found.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+});
+
 it.each([
   { name: "a pending draft", draft: "unsubmitted" },
   { name: "an empty draft", draft: "" },
