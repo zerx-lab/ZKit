@@ -66,6 +66,11 @@ export const zh: typeof en = {
   },
   nav: {
     workspace: "工作台",
+    skipToContent: "跳到主要内容",
+    openNav: "打开导航",
+    closeNav: "关闭导航",
+    expandNav: "展开侧栏",
+    collapseNav: "收起侧栏",
     dashboard: "仪表盘",
     users: "用户管理",
     management: "系统管理",

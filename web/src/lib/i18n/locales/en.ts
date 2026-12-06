@@ -65,6 +65,11 @@ export const en = {
   },
   nav: {
     workspace: "Workspace",
+    skipToContent: "Skip to content",
+    openNav: "Open navigation",
+    closeNav: "Close navigation",
+    expandNav: "Expand navigation",
+    collapseNav: "Collapse navigation",
     dashboard: "Dashboard",
     users: "Users",
     management: "Management",
