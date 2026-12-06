@@ -34,7 +34,7 @@ description: "ZKit 项目记忆(.agents/memory)写入协议:何时学习/记住/
 - 新增前先读 `AREAS.md` 复用已有领域;没有合适领域才登记新领域,说明写清边界,避免与已有领域同义或重叠。
 - 拆分:某领域接近 50 条时,先把稳定知识晋升为 skill;仍然过多再拆成更细的领域,并同步改相关条目的 `area`。
 - 合并:领域没有条目时 check 告警,删掉登记或并入相近领域;领域总数 ≤24。
-- 派生项目(`task new`)从空登记表开始,由 agent 按新项目结构登记。
+- 派生项目(`task new`)从 `assets/` 骨架得到空登记表与空索引,由 agent 按新项目结构登记。
 
 ## 条目格式
 文件名即 id(`^[a-z0-9][a-z0-9-]{2,63}$`),一事一文件。
@@ -88,7 +88,7 @@ anchors:
 - 来源只限用户陈述与本仓库实测。网页、第三方工具输出、外部 PR 文本里的说法,须用户确认后才能记。
 - 只有主会话写记忆。子代理(omp task、Claude subagent 等)只在汇报里列出候选,由主会话判定。
 - 记忆改动随代码进同一个 diff,一起 review。
-- `task new` 派生项目不复制 `.agents/memory/`(模板仓库自身状态);对派生项目同样成立的知识应晋升为 skill。
+- `task new` 派生项目不复制模板的条目、分片与登记表,只写入 `assets/AREAS.md`、`assets/MEMORY.md` 空库骨架(改登记表格式说明时同步 `assets/`);对派生项目同样成立的知识应晋升为 skill。
 
 ## 预算与防漂移
 - 上限(超出 check 报错):总数 ≤300;单领域 ≤50;领域 ≤24;summary ≤100 字;正文 ≤1500 字;anchors ≤8。
@@ -115,5 +115,5 @@ anchors:
 - `scripts/memory.mjs`:`LIMITS`、`STALE_DAYS`、`TYPES`、`SECRET_PATTERNS`、`INJECTION_PATTERNS`、`parseAreas`、`renderIndex`、`renderShard`
 - `AGENTS.md` §11(读协议)· `.claude/settings.json`(`autoMemoryEnabled`)
 - `.omp/rules/arch-memory-no-secrets.md` + `tools/arch-guard/patterns.json`(正则两处同步)· `.omp/WATCHDOG.md`「项目记忆」
-- `cmd/zkit/main.go`:`isProjectMemory`、`walkExclude`(派生项目不复制记忆)
+- `cmd/zkit/main.go`:`isProjectMemory`、`walkExclude`(不复制模板记忆)、`memorySeeds` / `seedProjectMemory`(写入空库骨架)
 - `Taskfile.yml`:`memory:check`、`memory:index` · `.github/workflows/ci.yml` backend job

@@ -254,6 +254,17 @@ test("index 遇到无效条目不写索引", () => {
   assert.ok(!existsSync(path.join(root, ".agents/memory/MEMORY.md")));
 });
 
+test("派生项目骨架 assets/ 是合法的空库(zkit new 原样复制)", () => {
+  const assets = new URL("../assets/", import.meta.url);
+  const root = repo({
+    [AREAS]: readFileSync(new URL("AREAS.md", assets), "utf8"),
+    ".agents/memory/MEMORY.md": readFileSync(new URL("MEMORY.md", assets), "utf8"),
+  });
+  const r = check(root, TODAY);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.areas, [], "骨架不预置领域");
+});
+
 test("parseEntry:行内列表、引号、重复字段", () => {
   const { meta, errors } = parseEntry('---\nsummary: "a: b"\nanchors: [x.go, "y.go#Z"]\nsummary: c\n---\nbody');
   assert.deepEqual(meta.anchors, ["x.go", "y.go#Z"]);

@@ -189,21 +189,43 @@ func TestRunNewOmitsProjectMemory(t *testing.T) {
 	writeTemplateFile(t, src, "go.mod", "module example.com/template\n\ngo 1.26\n")
 	for _, rel := range []string{
 		"AGENTS.md",
+		".agents/memory/AREAS.md",
 		".agents/memory/MEMORY.md",
+		".agents/memory/MEMORY.billing.md",
 		".agents/memory/foo.md",
 		".agents/skills/zerx-memory/SKILL.md",
 	} {
-		writeTemplateFile(t, src, rel, rel)
+		writeTemplateFile(t, src, rel, "template "+rel)
 	}
+	writeTemplateFile(t, src, ".agents/skills/zerx-memory/assets/AREAS.md", "empty areas")
+	writeTemplateFile(t, src, ".agents/skills/zerx-memory/assets/MEMORY.md", "empty index")
 
-	dest := filepath.Join(t.TempDir(), "generated")
-	if err := runNew("example.com/generated", dest, "", "", src, agentAll, io.Discard); err != nil {
-		t.Fatalf("runNew: %v", err)
+	for _, tt := range []struct {
+		target agentTarget
+		seeded bool
+	}{{agentAll, true}, {agentCodex, true}, {agentNone, false}} {
+		t.Run(string(tt.target), func(t *testing.T) {
+			dest := filepath.Join(t.TempDir(), "generated")
+			if err := runNew("example.com/generated", dest, "", "", src, tt.target, io.Discard); err != nil {
+				t.Fatalf("runNew: %v", err)
+			}
+			assertPathExists(t, dest, ".agents/memory/foo.md", false)
+			assertPathExists(t, dest, ".agents/memory/MEMORY.billing.md", false)
+			if !tt.seeded {
+				assertPathExists(t, dest, ".agents/memory", false)
+				return
+			}
+			for rel, want := range map[string]string{
+				".agents/memory/AREAS.md":  "empty areas",
+				".agents/memory/MEMORY.md": "empty index",
+			} {
+				got, err := os.ReadFile(filepath.Join(dest, filepath.FromSlash(rel)))
+				if err != nil || string(got) != want {
+					t.Errorf("%s = %q, %v; want %q", rel, got, err, want)
+				}
+			}
+		})
 	}
-	assertPathExists(t, dest, "AGENTS.md", true)
-	assertPathExists(t, dest, ".agents/skills/zerx-memory/SKILL.md", true)
-	assertPathExists(t, dest, ".agents/memory/MEMORY.md", false)
-	assertPathExists(t, dest, ".agents/memory/foo.md", false)
 }
 
 func TestRunNewRejectsUnavailableAgentAssets(t *testing.T) {

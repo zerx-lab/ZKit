@@ -240,6 +240,10 @@ func runNew(newModule, destDir, brand, db, from string, agent agentTarget, out i
 		}
 	}
 
+	if err := seedProjectMemory(dest, files, r); err != nil {
+		return err
+	}
+
 	// Vite can remove the tracked placeholder from a local template.
 	// Restore it so //go:embed all:dist works before the first frontend build.
 	gitkeep := filepath.Join("internal", "web", "dist", ".gitkeep")
@@ -536,6 +540,35 @@ func isSecretEnv(base string) bool {
 }
 
 const projectMemoryDir = ".agents/memory"
+
+// memorySeeds maps the empty-store skeleton shipped with the zerx-memory skill
+// to its place in a derived project. The template's own entries are never
+// copied; a target without the skill (--agent none) gets no store.
+var memorySeeds = [][2]string{
+	{".agents/skills/zerx-memory/assets/AREAS.md", projectMemoryDir + "/AREAS.md"},
+	{".agents/skills/zerx-memory/assets/MEMORY.md", projectMemoryDir + "/MEMORY.md"},
+}
+
+func seedProjectMemory(dest *os.Root, files *fileSource, r rewriter) error {
+	for _, seed := range memorySeeds {
+		src := filepath.FromSlash(seed[0])
+		if !slices.Contains(files.paths, src) {
+			continue
+		}
+		data, err := files.read(src)
+		if err != nil {
+			return fmt.Errorf("reading %s: %w", seed[0], err)
+		}
+		rel := filepath.FromSlash(seed[1])
+		if err := dest.MkdirAll(filepath.Dir(rel), 0o777); err != nil {
+			return err
+		}
+		if err := dest.WriteFile(rel, r.rewrite(seed[1], data), 0o666); err != nil {
+			return fmt.Errorf("writing %s: %w", seed[1], err)
+		}
+	}
+	return nil
+}
 
 // isProjectMemory reports whether rel lies in .agents/memory, the template
 // repo's own agent memory; derived projects start with an empty store.
